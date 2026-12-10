@@ -1,48 +1,88 @@
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../config/app_config.dart';
+import 'user_service.dart';
 
 class AuthService {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  AuthService({FirebaseAuth? auth, UserService? users})
+      : _auth = auth ?? FirebaseAuth.instance,
+        _users = users ?? UserService();
 
-  Future<void> registerUser(String email, String password, String name) async {
-    try {
-      // Create user with Firebase Authentication
-      UserCredential userCredential = await _auth.createUserWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
+  final FirebaseAuth _auth;
+  final UserService _users;
 
-      // Get user ID
-      User? user = userCredential.user;
+  User? get currentUser => _auth.currentUser;
 
-      if (user != null) {
-        // Store user details in Firestore using UID as Document ID
-        await _firestore.collection('Users').doc(user.uid).set({
-          'uid': user.uid,
-          'name': name,
-          'email': email,
-          'role': 'user', // Default role is "user"
-          'createdAt': FieldValue.serverTimestamp(),
-          'status': 'active', // Default status is "active"
-        });
-
-        print("User registered and data stored in Firestore!");
-      }
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'weak-password') {
-        print('The password provided is too weak.');
-      } else if (e.code == 'email-already-in-use') {
-        print('The account already exists for that email.');
-      } else {
-        print('FirebaseAuthException: ${e.message}');
-      }
-    } on FirebaseException catch (e) {
-      print('FirebaseException: ${e.message}');
-    } catch (e) {
-      print('Error: $e');
-    }
+  Future<void> signIn(String email, String password) async {
+    await _auth.signInWithEmailAndPassword(email: email.trim(), password: password);
   }
 
-  deleteUserAuth(String email) {}
+  /// Creates the account, its profile document, and sends a verification email.
+  Future<void> signUp({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    final cred = await _auth.createUserWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+    final user = cred.user!;
+    await user.updateDisplayName(name.trim());
+    await _users.ensureProfile(user, name: name);
+    await user.sendEmailVerification();
+  }
+
+  Future<void> sendVerificationEmail() async {
+    await _auth.currentUser?.sendEmailVerification();
+  }
+
+  /// Refreshes the user so emailVerified is up to date. Returns its value.
+  Future<bool> reloadAndCheckVerified() async {
+    final user = _auth.currentUser;
+    if (user == null) return false;
+    await user.reload();
+    final refreshed = _auth.currentUser;
+    if (refreshed?.emailVerified ?? false) {
+      // New ID token so security rules see email_verified = true.
+      await refreshed!.getIdToken(true);
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> sendPasswordReset(String email) async {
+    await _auth.sendPasswordResetEmail(email: email.trim());
+  }
+
+  Future<void> reauthenticate(String password) async {
+    final user = _auth.currentUser;
+    if (user == null || user.email == null) return;
+    await user.reauthenticateWithCredential(
+      EmailAuthProvider.credential(email: user.email!, password: password),
+    );
+  }
+
+  Future<void> changePassword({required String current, required String next}) async {
+    await reauthenticate(current);
+    await _auth.currentUser!.updatePassword(next);
+  }
+
+  Future<void> signOut() async {
+    final uid = _auth.currentUser?.uid;
+    if (uid != null) {
+      await _users.removeCurrentDeviceToken(uid);
+    }
+    await _auth.signOut();
+  }
+
+  /// Deletes listings, files, profile and the login itself (server-side).
+  Future<void> deleteAccount(String password) async {
+    await reauthenticate(password);
+    await FirebaseFunctions.instanceFor(region: AppConfig.functionsRegion)
+        .httpsCallable('deleteMyAccount')
+        .call<Map<String, dynamic>>();
+    await _auth.signOut();
+  }
 }

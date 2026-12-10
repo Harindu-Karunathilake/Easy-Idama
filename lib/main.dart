@@ -1,48 +1,34 @@
-import 'package:flutter/material.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'pages/loading_screen.dart'; // Ensure this file exists
-import 'package:mad/providers/favourite_provider.dart';
-import 'package:mad/providers/property_provider.dart'; // Import the PropertyProvider
-import 'package:provider/provider.dart';
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-void main() async {
+import 'app.dart';
+import 'firebase_options.dart';
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
 
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
+  // App Check proves requests come from the real app. It only blocks traffic
+  // once enforcement is switched on in the Firebase console.
   try {
-    await Firebase.initializeApp(
-      options: FirebaseOptions(
-        appId: '1:687025568382:android:bbafdb91dff967f247b62f',
-        apiKey: 'AIzaSyAv-ixINvy84G_agSe2WsZ53dEZpMcCbQ8', // Restrict this key in Firebase settings!
-        projectId: 'easy-idama-1234',
-        messagingSenderId: '687025568382',
-        storageBucket: 'easy-idama-1234.firebasestorage.app',
-      ),
+    await FirebaseAppCheck.instance.activate(
+      providerAndroid: kReleaseMode
+          ? const AndroidPlayIntegrityProvider()
+          : const AndroidDebugProvider(),
+      providerApple: kReleaseMode
+          ? const AppleAppAttestWithDeviceCheckFallbackProvider()
+          : const AppleDebugProvider(),
     );
-    print("🔥 Firebase Initialized");
   } catch (e) {
-    print("❌ Firebase Initialization Error: $e");
+    debugPrint('App Check not active: $e');
   }
 
-  runApp(
-    MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (context) => FavoritesProvider()),
-        ChangeNotifierProvider(create: (context) => PropertyProvider()), // Add PropertyProvider here
-      ],
-      child: MyApp(),
-    ),
-  );
-}
-
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(fontFamily: 'Poppins'),
-      home: LoadingScreen(), // ✅ Ensure LoadingScreen is the first screen
-    );
-  }
+  final prefs = await SharedPreferences.getInstance();
+  runApp(EasyIdamaApp(onboardingSeen: prefs.getBool(onboardingSeenKey) ?? false));
 }
