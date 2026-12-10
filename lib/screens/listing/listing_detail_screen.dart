@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -6,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants.dart';
+import '../../config/app_config.dart';
 import '../../core/formatters.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
@@ -43,6 +45,8 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   late final Stream<Listing?> _stream = _service.watch(widget.listingId);
   Future<List<Listing>>? _similar;
   int _photo = 0;
+  bool _collapsed = false;
+  static const _expandedHeight = 320.0;
 
   @override
   Widget build(BuildContext context) {
@@ -76,211 +80,251 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     final size = Fmt.size(listing.size, listing.sizeUnit);
     final perPerch = Fmt.pricePerPerch(listing.price, listing.size, listing.sizeUnit);
 
+    final onPhoto = !_collapsed;
     return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            expandedHeight: 320,
-            pinned: true,
-            stretch: true,
-            backgroundColor: theme.colorScheme.surface,
-            actions: [
-              _CircleAction(
-                icon: Icons.share_outlined,
-                tooltip: 'Share',
-                onTap: () => _share(listing),
-              ),
-              if (!isOwner) ...[
-                const SizedBox(width: 6),
-                FavoriteButton(listingId: listing.id),
-                PopupMenuButton<String>(
-                  icon: const _CircleIcon(Icons.more_vert_rounded),
-                  onSelected: (_) => _report(listing),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'report', child: Text('Report listing')),
-                  ],
+      body: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (n) {
+          if (n.depth == 0) {
+            final collapseAt = _expandedHeight - kToolbarHeight - MediaQuery.paddingOf(context).top - 8;
+            final collapsed = n.metrics.pixels > collapseAt;
+            if (collapsed != _collapsed) setState(() => _collapsed = collapsed);
+          }
+          return false;
+        },
+        child: CustomScrollView(
+          slivers: [
+            SliverAppBar(
+              expandedHeight: _expandedHeight,
+              pinned: true,
+              stretch: true,
+              backgroundColor: theme.colorScheme.surface,
+              // Light status bar icons over the photo; the theme's once collapsed.
+              systemOverlayStyle: _collapsed
+                  ? null
+                  : SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
+              leading: Center(
+                child: _CircleAction(
+                  icon: Icons.arrow_back_rounded,
+                  tooltip: 'Back',
+                  onPhoto: onPhoto,
+                  onTap: () => Navigator.maybePop(context),
                 ),
-              ] else
-                const SizedBox(width: 8),
-            ],
-            flexibleSpace: FlexibleSpaceBar(
-              background: _Gallery(
-                listing: listing,
-                onChanged: (i) => setState(() => _photo = i),
-                index: _photo,
               ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (isOwner || session.isAdmin) ...[
-                    _OwnerPanel(listing: listing, isOwner: isOwner),
-                    const SizedBox(height: 16),
-                  ],
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Pill(label: listing.category, color: theme.colorScheme.primary),
-                      if (listing.isVerified) const VerifiedBadge(),
-                      if (listing.status == ListingStatus.sold)
-                        const Pill(label: 'Sold', color: Colors.blueGrey, icon: Icons.sell_rounded),
-                      if (listing.negotiable)
-                        const Pill(label: 'Negotiable', color: AppColors.warning),
-                    ],
+              actions: [
+                _CircleAction(
+                  icon: Icons.share_outlined,
+                  tooltip: 'Share',
+                  onPhoto: onPhoto,
+                  onTap: () => _share(listing),
+                ),
+                if (!isOwner) ...[
+                  const SizedBox(width: 6),
+                  FavoriteButton(listingId: listing.id, onImage: onPhoto),
+                  PopupMenuButton<String>(
+                    icon: _CircleIcon(Icons.more_vert_rounded, onPhoto: onPhoto),
+                    onSelected: (_) => _report(listing),
+                    itemBuilder: (_) => const [PopupMenuItem(value: 'report', child: Text('Report listing'))],
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    Fmt.price(listing.price, currency: listing.currency),
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      color: AppColors.price,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (perPerch != null)
-                    Text(perPerch, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                  const SizedBox(height: 8),
-                  Text(listing.title, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Icon(Icons.place_outlined, size: 18, color: theme.colorScheme.onSurfaceVariant),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          listing.place.isEmpty ? 'Sri Lanka' : listing.place,
-                          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  _FactsRow(facts: [
-                    if (size.isNotEmpty) (Icons.straighten_rounded, 'Size', size),
-                    (Icons.category_outlined, 'Type', listing.category),
-                    if (listing.createdAt != null) (Icons.event_outlined, 'Listed', Fmt.date(listing.createdAt)),
-                  ]),
-                  const SizedBox(height: 24),
-                  Text('About this property', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 8),
-                  Text(
-                    listing.description.isEmpty ? 'No description provided.' : listing.description,
-                    style: theme.textTheme.bodyMedium?.copyWith(height: 1.55),
-                  ),
-                  if (listing.features.isNotEmpty) ...[
-                    const SizedBox(height: 24),
-                    Text('Features', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final f in listing.features)
-                          Chip(
-                            avatar: const Icon(Icons.check_rounded, size: 16, color: AppColors.verified),
-                            label: Text(f),
-                          ),
-                      ],
-                    ),
-                  ],
-                  if (listing.hasLocation) ...[
-                    const SizedBox(height: 24),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text('Location', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-                        ),
-                        TextButton.icon(
-                          onPressed: () => _directions(listing),
-                          icon: const Icon(Icons.directions_outlined, size: 18),
-                          label: const Text('Directions'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: SizedBox(
-                        height: 200,
-                        child: FlutterMap(
-                          options: MapOptions(
-                            initialCenter: LatLng(listing.lat!, listing.lng!),
-                            initialZoom: 14,
-                            interactionOptions: const InteractionOptions(
-                              flags: InteractiveFlag.pinchZoom | InteractiveFlag.drag,
+                ] else
+                  const SizedBox(width: 8),
+              ],
+              flexibleSpace: FlexibleSpaceBar(
+                background: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _Gallery(listing: listing, onChanged: (i) => setState(() => _photo = i), index: _photo),
+                    // Keeps the status bar and top buttons readable on bright photos.
+                    IgnorePointer(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: Container(
+                          height: 120,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [AppColors.scrim(0.45), Colors.transparent],
                             ),
                           ),
-                          children: [
-                            ...baseMapLayers(),
-                            MarkerLayer(markers: [
-                              Marker(
-                                point: LatLng(listing.lat!, listing.lng!),
-                                width: 44,
-                                height: 44,
-                                alignment: Alignment.topCenter,
-                                child: Icon(Icons.location_on_rounded, size: 44, color: theme.colorScheme.error),
-                              ),
-                            ]),
-                          ],
                         ),
                       ),
                     ),
                   ],
-                  const SizedBox(height: 24),
-                  _SellerCard(listing: listing),
-                  const SizedBox(height: 16),
-                  const _SafetyTips(),
-                ],
+                ),
               ),
             ),
-          ),
-          if (_similar != null)
             SliverToBoxAdapter(
-              child: FutureBuilder<List<Listing>>(
-                future: _similar,
-                builder: (context, snap) {
-                  final items = snap.data ?? const [];
-                  if (items.isEmpty) return const SizedBox.shrink();
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SectionHeader('More in ${listing.district}'),
-                      SizedBox(
-                        height: 282,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          itemCount: items.length,
-                          separatorBuilder: (_, _) => const SizedBox(width: 12),
-                          itemBuilder: (_, i) => ListingCard(listing: items[i], width: 260),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (isOwner || session.isAdmin) ...[
+                      _OwnerPanel(listing: listing, isOwner: isOwner),
+                      const SizedBox(height: 16),
+                    ],
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Pill(label: listing.category, color: theme.colorScheme.primary),
+                        if (listing.isVerified) const VerifiedBadge(),
+                        if (listing.status == ListingStatus.sold)
+                          const Pill(label: 'Sold', color: AppColors.sold, icon: Icons.sell_rounded),
+                        if (listing.negotiable) const Pill(label: 'Negotiable', color: AppColors.warning),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      Fmt.price(listing.price, currency: listing.currency),
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: AppColors.priceOf(context),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (perPerch != null)
+                      Text(
+                        perPerch,
+                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                    const SizedBox(height: 8),
+                    Text(listing.title, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Icon(Icons.place_outlined, size: 18, color: theme.colorScheme.onSurfaceVariant),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            listing.place.isEmpty ? 'Sri Lanka' : listing.place,
+                            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    _FactsRow(
+                      facts: [
+                        if (size.isNotEmpty) (Icons.straighten_rounded, 'Size', size),
+                        (Icons.category_outlined, 'Type', listing.category),
+                        if (listing.createdAt != null) (Icons.event_outlined, 'Listed', Fmt.date(listing.createdAt)),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    Text(
+                      'About this property',
+                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      listing.description.isEmpty ? 'No description provided.' : listing.description,
+                      style: theme.textTheme.bodyMedium?.copyWith(height: 1.55),
+                    ),
+                    if (listing.features.isNotEmpty) ...[
+                      const SizedBox(height: 24),
+                      Text('Features', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final f in listing.features)
+                            Chip(
+                              avatar: const Icon(Icons.check_rounded, size: 16, color: AppColors.verified),
+                              label: Text(f),
+                            ),
+                        ],
+                      ),
+                    ],
+                    if (listing.hasLocation) ...[
+                      const SizedBox(height: 24),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Location',
+                              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: () => _directions(listing),
+                            icon: const Icon(Icons.directions_outlined, size: 18),
+                            label: const Text('Directions'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadius.lg),
+                        child: SizedBox(
+                          height: 200,
+                          child: FlutterMap(
+                            options: MapOptions(
+                              initialCenter: LatLng(listing.lat!, listing.lng!),
+                              initialZoom: 14,
+                              interactionOptions: const InteractionOptions(
+                                flags: InteractiveFlag.pinchZoom | InteractiveFlag.drag,
+                              ),
+                            ),
+                            children: [
+                              ...baseMapLayers(),
+                              MarkerLayer(
+                                markers: [
+                                  Marker(
+                                    point: LatLng(listing.lat!, listing.lng!),
+                                    width: 44,
+                                    height: 44,
+                                    alignment: Alignment.topCenter,
+                                    child: Icon(Icons.location_on_rounded, size: 44, color: theme.colorScheme.error),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
-                  );
-                },
+                    const SizedBox(height: 24),
+                    _SellerCard(listing: listing),
+                    const SizedBox(height: 16),
+                    const _SafetyTips(),
+                  ],
+                ),
               ),
             ),
-          const SliverToBoxAdapter(child: SizedBox(height: 110)),
-        ],
+            if (_similar != null)
+              SliverToBoxAdapter(
+                child: FutureBuilder<List<Listing>>(
+                  future: _similar,
+                  builder: (context, snap) {
+                    final items = snap.data ?? const [];
+                    if (items.isEmpty) return const SizedBox.shrink();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SectionHeader('More in ${listing.district}'),
+                        ListingCarousel(listings: items),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            const SliverToBoxAdapter(child: SizedBox(height: 110)),
+          ],
+        ),
       ),
-      bottomNavigationBar: isOwner || listing.status == ListingStatus.sold
-          ? null
-          : _ContactBar(listing: listing),
+      bottomNavigationBar: isOwner || listing.status == ListingStatus.sold ? null : _ContactBar(listing: listing),
     );
   }
 
   Future<void> _share(Listing l) async {
+    // The link goes last on its own line: WhatsApp, Facebook, X and others
+    // turn it into a card with the photo, price, size, place and features.
     final text = [
-      l.title,
-      Fmt.price(l.price, currency: l.currency),
-      if (l.place.isNotEmpty) l.place,
-      '',
-      'See it on EasyIdama.',
+      '${Fmt.price(l.price, currency: l.currency)} · ${l.title}',
+      [l.category, Fmt.size(l.size, l.sizeUnit), l.place].where((s) => s.isNotEmpty).join(' · '),
+      AppConfig.listingShareUrl(l.id),
     ].join('\n');
     await SharePlus.instance.share(ShareParams(text: text, subject: l.title));
   }
@@ -315,32 +359,41 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   }
 }
 
+/// White icon on a dark circle while over the photo; a plain icon once the
+/// app bar has collapsed onto the page background.
 class _CircleIcon extends StatelessWidget {
-  const _CircleIcon(this.icon);
+  const _CircleIcon(this.icon, {required this.onPhoto});
   final IconData icon;
+  final bool onPhoto;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
       padding: const EdgeInsets.all(7),
-      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), shape: BoxShape.circle),
-      child: Icon(icon, color: Colors.white, size: 22),
+      decoration: BoxDecoration(color: onPhoto ? AppColors.scrim(0.35) : Colors.transparent, shape: BoxShape.circle),
+      child: Icon(icon, color: onPhoto ? Colors.white : Theme.of(context).colorScheme.onSurface, size: 22),
     );
   }
 }
 
 class _CircleAction extends StatelessWidget {
-  const _CircleAction({required this.icon, required this.tooltip, required this.onTap});
+  const _CircleAction({required this.icon, required this.tooltip, required this.onTap, required this.onPhoto});
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
+  final bool onPhoto;
 
   @override
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
-      child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: _CircleIcon(icon)),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: _CircleIcon(icon, onPhoto: onPhoto),
+      ),
     );
   }
 }
@@ -365,11 +418,11 @@ class _Gallery extends StatelessWidget {
           itemBuilder: (context, i) => GestureDetector(
             onTap: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => PhotoViewerScreen(urls: urls, initialIndex: i)),
+              MaterialPageRoute(
+                builder: (_) => PhotoViewerScreen(urls: urls, initialIndex: i),
+              ),
             ),
-            child: i == 0
-                ? Hero(tag: 'listing-${listing.id}', child: AppImage(urls[i]))
-                : AppImage(urls[i]),
+            child: i == 0 ? Hero(tag: 'listing-${listing.id}', child: AppImage(urls[i])) : AppImage(urls[i]),
           ),
         ),
         if (urls.length > 1)
@@ -380,7 +433,7 @@ class _Gallery extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: Colors.black.withValues(alpha: 0.55),
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
               ),
               child: Text(
                 '${index + 1} / ${urls.length}',
@@ -405,7 +458,7 @@ class _FactsRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
       decoration: BoxDecoration(
         color: theme.colorScheme.primaryContainer.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Row(
         children: [
@@ -440,11 +493,13 @@ class _OwnerPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final message = switch (listing.status) {
-      ListingStatus.pending => 'Our team is reviewing this listing. It will go live once approved, usually within a day.',
+      ListingStatus.pending =>
+        'Our team is reviewing this listing. It will go live once approved, usually within a day.',
       ListingStatus.approved => 'This listing is live and visible to buyers.',
-      ListingStatus.rejected => listing.rejectionReason == null || listing.rejectionReason!.isEmpty
-          ? 'This listing needs changes before it can go live.'
-          : 'Needs changes: ${listing.rejectionReason}',
+      ListingStatus.rejected =>
+        listing.rejectionReason == null || listing.rejectionReason!.isEmpty
+            ? 'This listing needs changes before it can go live.'
+            : 'Needs changes: ${listing.rejectionReason}',
       ListingStatus.sold => 'Marked as sold. Buyers can still see it, but they can\'t contact you about it.',
     };
     return Card(
@@ -507,7 +562,7 @@ class _SellerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final name = listing.ownerName.isEmpty ? 'EasyIdama seller' : listing.ownerName;
+    final name = listing.ownerName.isEmpty ? 'Easy Idama seller' : listing.ownerName;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -575,10 +630,10 @@ class _ContactBar extends StatelessWidget {
   final Listing listing;
 
   ChatParticipant get _seller => ChatParticipant(
-        uid: listing.ownerId,
-        name: listing.ownerName.isEmpty ? 'Seller' : listing.ownerName,
-        photoUrl: listing.ownerPhotoUrl,
-      );
+    uid: listing.ownerId,
+    name: listing.ownerName.isEmpty ? 'Seller' : listing.ownerName,
+    photoUrl: listing.ownerPhotoUrl,
+  );
 
   Future<void> _chat(BuildContext context) async {
     if (!await requireAccount(context, reason: 'Sign in to message the seller.', verified: true)) return;
@@ -587,11 +642,7 @@ class _ContactBar extends StatelessWidget {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => ChatScreen(
-          chatId: ChatThread.idFor(me, listing.ownerId),
-          other: _seller,
-          listing: listing,
-        ),
+        builder: (_) => ChatScreen(chatId: ChatThread.idFor(me, listing.ownerId), other: _seller, listing: listing),
       ),
     );
   }
@@ -630,11 +681,8 @@ class _ContactBar extends StatelessWidget {
       await Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => ChatScreen(
-            chatId: ChatThread.idFor(session.uid!, listing.ownerId),
-            other: _seller,
-            listing: listing,
-          ),
+          builder: (_) =>
+              ChatScreen(chatId: ChatThread.idFor(session.uid!, listing.ownerId), other: _seller, listing: listing),
         ),
       );
     } catch (e) {
@@ -648,7 +696,7 @@ class _ContactBar extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+        padding: const EdgeInsets.fromLTRB(AppSpacing.page, 10, AppSpacing.page, 10),
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surface,
           boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 10, offset: Offset(0, -2))],
@@ -658,7 +706,7 @@ class _ContactBar extends StatelessWidget {
             if (phone != null) ...[
               IconButton.outlined(
                 tooltip: 'Call seller',
-                style: IconButton.styleFrom(minimumSize: const Size(52, 52)),
+                style: AppTheme.squareIconButton(context, outlined: true),
                 onPressed: () => launchUrl(Uri.parse('tel:$phone')),
                 icon: const Icon(Icons.call_outlined),
               ),
@@ -666,7 +714,7 @@ class _ContactBar extends StatelessWidget {
             ],
             IconButton.outlined(
               tooltip: 'Request a viewing',
-              style: IconButton.styleFrom(minimumSize: const Size(52, 52)),
+              style: AppTheme.squareIconButton(context, outlined: true),
               onPressed: () => _requestViewing(context),
               icon: const Icon(Icons.event_available_outlined),
             ),

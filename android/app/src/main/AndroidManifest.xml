@@ -11,7 +11,7 @@
 
     <!-- tools:replace on label is required by the PayHere SDK. -->
     <application
-        android:label="EasyIdama"
+        android:label="Easy Idama"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         tools:replace="android:label">
@@ -31,6 +31,22 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- Share links (https://easy-idama-1234.web.app/l/<id>) open the
+                 listing in the app. autoVerify needs hosting/.well-known/assetlinks.json
+                 with the release signing key's SHA-256 (see README). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="easy-idama-1234.web.app" android:pathPrefix="/l/"/>
+            </intent-filter>
+            <!-- "Open in Easy Idama" on the share page: easyidama://app/l/<id> -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="easyidama" android:host="app"/>
             </intent-filter>
         </activity>
 

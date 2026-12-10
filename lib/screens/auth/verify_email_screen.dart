@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+
+import '../../core/theme.dart';
+
 import 'package:provider/provider.dart';
 
 import '../../core/ui.dart';
@@ -55,7 +58,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       if (!mounted) return;
       if (verified) {
         _poll?.cancel();
-        showSnack('Email verified. Welcome to EasyIdama!');
+        showSnack('Email verified. Welcome to Easy Idama!');
         Navigator.pop(context, true);
       } else if (!silent) {
         showSnack("We haven't seen the confirmation yet. Open the link in the email, then try again.");
@@ -85,7 +88,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       appBar: AppBar(),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+          padding: const EdgeInsets.fromLTRB(AppSpacing.page, 16, AppSpacing.page, AppSpacing.xl),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -111,10 +114,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                 child: Text(_cooldown > 0 ? 'Resend email in ${_cooldown}s' : 'Resend email'),
               ),
               const SizedBox(height: 12),
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text("I'll do this later"),
-              ),
+              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("I'll do this later")),
             ],
           ),
         ),

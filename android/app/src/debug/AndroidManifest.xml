@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Debug builds only: lets the app load photos from the local Firebase
+         Storage emulator over plain HTTP (USE_EMULATORS=true). -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

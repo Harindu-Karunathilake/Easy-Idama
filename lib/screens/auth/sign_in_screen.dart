@@ -6,6 +6,7 @@ import '../../core/validators.dart';
 import '../../state/session.dart';
 import 'forgot_password_screen.dart';
 import 'sign_up_screen.dart';
+import '../../core/theme.dart';
 
 class AuthHeader extends StatelessWidget {
   const AuthHeader({super.key, required this.title, required this.subtitle});
@@ -19,17 +20,20 @@ class AuthHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: Image.asset('assets/logo.jpg', width: 64, height: 64, fit: BoxFit.cover),
+        // The wordmark is drawn on white, so it sits on a white tile.
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
+          ),
+          child: Image.asset('assets/wordmark.png', height: 32, fit: BoxFit.contain),
         ),
         const SizedBox(height: 24),
         Text(title, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
-        Text(
-          subtitle,
-          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-        ),
+        Text(subtitle, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
         const SizedBox(height: 28),
       ],
     );
@@ -78,10 +82,7 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _createAccount() async {
-    final created = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(builder: (_) => const SignUpScreen()),
-    );
+    final created = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const SignUpScreen()));
     if (created == true && mounted) Navigator.pop(context, true);
   }
 
@@ -91,7 +92,7 @@ class _SignInScreenState extends State<SignInScreen> {
       appBar: AppBar(),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          padding: const EdgeInsets.fromLTRB(AppSpacing.page, 0, AppSpacing.page, AppSpacing.xl),
           child: AutofillGroup(
             child: Form(
               key: _form,
@@ -107,10 +108,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     keyboardType: TextInputType.emailAddress,
                     autofillHints: const [AutofillHints.email],
                     textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(
-                      labelText: 'Email',
-                      prefixIcon: Icon(Icons.mail_outline_rounded),
-                    ),
+                    decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.mail_outline_rounded)),
                     validator: Validators.email,
                   ),
                   const SizedBox(height: 14),
@@ -136,32 +134,23 @@ class _SignInScreenState extends State<SignInScreen> {
                     child: TextButton(
                       onPressed: () => Navigator.push(
                         context,
-                        MaterialPageRoute(
-                          builder: (_) => ForgotPasswordScreen(initialEmail: _email.text),
-                        ),
+                        MaterialPageRoute(builder: (_) => ForgotPasswordScreen(initialEmail: _email.text)),
                       ),
                       child: const Text('Forgot password?'),
                     ),
                   ),
-                  if (_error != null) ...[
-                    _ErrorBanner(_error!),
-                    const SizedBox(height: 12),
-                  ],
+                  if (_error != null) ...[_ErrorBanner(_error!), const SizedBox(height: 12)],
                   FilledButton(
                     onPressed: _busy ? null : _submit,
                     child: _busy
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2.5),
-                          )
+                        ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
                         : const Text('Sign in'),
                   ),
                   const SizedBox(height: 20),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Text("New to EasyIdama?"),
+                      const Text("New to Easy Idama?"),
                       TextButton(onPressed: _createAccount, child: const Text('Create an account')),
                     ],
                   ),
@@ -184,15 +173,14 @@ class _ErrorBanner extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: scheme.errorContainer,
-        borderRadius: BorderRadius.circular(12),
-      ),
+      decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(AppRadius.md)),
       child: Row(
         children: [
           Icon(Icons.error_outline_rounded, color: scheme.onErrorContainer),
           const SizedBox(width: 10),
-          Expanded(child: Text(message, style: TextStyle(color: scheme.onErrorContainer))),
+          Expanded(
+            child: Text(message, style: TextStyle(color: scheme.onErrorContainer)),
+          ),
         ],
       ),
     );

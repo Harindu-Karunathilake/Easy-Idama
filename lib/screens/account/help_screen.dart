@@ -25,7 +25,7 @@ class HelpScreen extends StatelessWidget {
     ),
     (
       'Who can see my deed and survey plan?',
-      'Only you and the EasyIdama review team. They are never shown to buyers.',
+      'Only you and the Easy Idama review team. They are never shown to buyers.',
     ),
     (
       'Is it free to list?',
@@ -65,7 +65,7 @@ class HelpScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Help and buying guide')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
           Text('Buying land in Sri Lanka', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
           const SizedBox(height: 12),
@@ -111,7 +111,7 @@ class HelpScreen extends StatelessWidget {
           const SizedBox(height: 24),
           FilledButton.tonalIcon(
             onPressed: () => launchUrl(
-              Uri(scheme: 'mailto', path: AppConfig.supportEmail, query: 'subject=EasyIdama support'),
+              Uri(scheme: 'mailto', path: AppConfig.supportEmail, query: 'subject=Easy Idama support'),
             ),
             icon: const Icon(Icons.mail_outline_rounded),
             label: const Text('Contact support'),

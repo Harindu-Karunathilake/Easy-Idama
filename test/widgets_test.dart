@@ -1,5 +1,6 @@
 import 'package:easy_idama/core/theme.dart';
 import 'package:easy_idama/screens/startup/onboarding_screen.dart';
+import 'package:easy_idama/state/preferences_store.dart';
 import 'package:easy_idama/widgets/common.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,19 +8,59 @@ import 'package:material_ui/material_ui.dart';
 Widget _wrap(Widget child) => MaterialApp(theme: AppTheme.light(), home: child);
 
 void main() {
-  testWidgets('onboarding walks through every page and finishes', (tester) async {
-    var finished = false;
-    await tester.pumpWidget(_wrap(OnboardingScreen(onFinished: () async => finished = true)));
+  Future<void> tapAndSettle(WidgetTester tester, Finder f) async {
+    await tester.ensureVisible(f);
+    await tester.pumpAndSettle();
+    await tester.tap(f);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('onboarding collects intent and interests', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    OnboardingResult? result;
+    var askedForNotifications = false;
+    await tester.pumpWidget(_wrap(OnboardingScreen(
+      onFinished: (r) async => result = r,
+      requestNotifications: () async => askedForNotifications = true,
+    )));
 
     expect(find.text('Find land that fits'), findsOneWidget);
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
+    await tapAndSettle(tester, find.text('Next'));
     expect(find.text('Buy with confidence'), findsOneWidget);
-    await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-    expect(find.text('Get started'), findsOneWidget);
-    await tester.tap(find.text('Get started'));
-    expect(finished, isTrue);
+    await tapAndSettle(tester, find.text('Next'));
+    await tapAndSettle(tester, find.text('Get started'));
+
+    // Continue stays disabled until an answer is picked.
+    expect(find.text('What brings you to Easy Idama?'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Continue')).onPressed, isNull);
+    await tapAndSettle(tester, find.text('Buy land or a home'));
+    await tapAndSettle(tester, find.text('Continue'));
+
+    await tapAndSettle(tester, find.widgetWithText(FilterChip, 'Land'));
+    await tapAndSettle(tester, find.widgetWithText(FilterChip, 'Kandy'));
+    await tapAndSettle(tester, find.text('Continue'));
+
+    await tapAndSettle(tester, find.text('Turn on notifications'));
+    expect(askedForNotifications, isTrue);
+
+    await tapAndSettle(tester, find.text('Create a free account'));
+    expect(result!.exit, OnboardingExit.signUp);
+    expect(result!.intent, UserIntent.buy);
+    expect(result!.categories, {'Land'});
+    expect(result!.districts, {'Kandy'});
+  });
+
+  testWidgets('skip goes straight to the account choice', (tester) async {
+    OnboardingResult? result;
+    await tester.pumpWidget(_wrap(OnboardingScreen(onFinished: (r) async => result = r)));
+    await tapAndSettle(tester, find.text('Skip'));
+    expect(find.text("You're all set"), findsOneWidget);
+    await tapAndSettle(tester, find.text('Browse as guest'));
+    expect(result!.exit, OnboardingExit.guest);
+    expect(result!.intent, isNull);
+    expect(result!.categories, isEmpty);
   });
 
   testWidgets('empty state shows its action', (tester) async {

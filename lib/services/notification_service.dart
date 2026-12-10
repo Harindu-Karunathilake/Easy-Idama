@@ -37,6 +37,19 @@ class NotificationService {
     }
   }
 
+  /// Shows the system notification prompt (Android 13+/iOS). Used during
+  /// onboarding; the device token is saved once the user signs in.
+  Future<bool> requestPermission() async {
+    try {
+      final settings = await FirebaseMessaging.instance.requestPermission();
+      return settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional;
+    } catch (e) {
+      debugPrint('Notification permission request failed: $e');
+      return false;
+    }
+  }
+
   /// Asks for permission (Android 13+/iOS) and stores this device's token.
   Future<void> registerUser(String uid, UserService users) async {
     try {

@@ -8,6 +8,7 @@ import '../../models/listing_filter.dart';
 import '../../services/listing_service.dart';
 import '../../widgets/common.dart';
 import '../../widgets/listing_card.dart';
+import '../../core/theme.dart';
 import '../map/map_browse_screen.dart';
 import 'filter_sheet.dart';
 
@@ -143,7 +144,7 @@ class _SearchScreenState extends State<SearchScreen> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            padding: const EdgeInsets.fromLTRB(AppSpacing.page, 4, AppSpacing.page, 8),
             child: Row(
               children: [
                 Expanded(
@@ -174,7 +175,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   label: Text('${_filter.activeCount}'),
                   child: IconButton.filledTonal(
                     tooltip: 'Filters',
-                    style: IconButton.styleFrom(minimumSize: const Size(52, 52)),
+                    style: AppTheme.squareIconButton(context),
                     onPressed: _openFilters,
                     icon: const Icon(Icons.tune_rounded),
                   ),
@@ -188,7 +189,7 @@ class _SearchScreenState extends State<SearchScreen> {
           }),
           if (showHistory)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+              padding: const EdgeInsets.fromLTRB(AppSpacing.page, 4, 8, 4),
               child: Row(
                 children: [
                   Text('Recent searches', style: theme.textTheme.titleSmall),
@@ -201,7 +202,7 @@ class _SearchScreenState extends State<SearchScreen> {
             Align(
               alignment: Alignment.centerLeft,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
                 child: Wrap(
                   spacing: 8,
                   runSpacing: 4,
@@ -244,7 +245,7 @@ class _SearchScreenState extends State<SearchScreen> {
     return RefreshIndicator(
       onRefresh: () => _run(force: true),
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: const EdgeInsets.fromLTRB(AppSpacing.page, 8, AppSpacing.page, 24),
         itemCount: _results.length + 1,
         separatorBuilder: (_, _) => const SizedBox(height: 10),
         itemBuilder: (context, i) {
@@ -290,7 +291,7 @@ class _ActiveFilters extends StatelessWidget {
       height: 44,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
         children: chips,
       ),
     );

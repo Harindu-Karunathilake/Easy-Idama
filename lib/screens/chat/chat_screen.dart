@@ -12,6 +12,7 @@ import '../../state/session.dart';
 import '../../widgets/app_image.dart';
 import '../../widgets/common.dart';
 import '../../widgets/listing_card.dart';
+import '../../core/theme.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.chatId, this.other, this.listing});
@@ -138,7 +139,10 @@ class _ChatScreenState extends State<ChatScreen> {
     final theme = Theme.of(context);
     final me = context.select<Session, String?>((s) => s.uid);
     if (me == null) {
-      return Scaffold(appBar: AppBar(), body: const EmptyState(icon: Icons.lock_outline, title: 'Sign in to chat'));
+      return Scaffold(
+        appBar: AppBar(),
+        body: const EmptyState(icon: Icons.lock_outline, title: 'Sign in to chat'),
+      );
     }
     return StreamBuilder<ChatThread?>(
       stream: _thread,
@@ -213,7 +217,8 @@ class _ChatScreenState extends State<ChatScreen> {
                           itemBuilder: (context, i) {
                             final m = messages[i];
                             final older = i + 1 < messages.length ? messages[i + 1] : null;
-                            final showDay = older == null ||
+                            final showDay =
+                                older == null ||
                                 (m.sentAt != null &&
                                     older.sentAt != null &&
                                     !DateUtils.isSameDay(m.sentAt, older.sentAt));
@@ -282,13 +287,18 @@ class _ListingContext extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(
             children: [
-              AppImage(listing.coverImage, width: 44, height: 44, borderRadius: BorderRadius.circular(8)),
+              AppImage(listing.coverImage, width: 44, height: 44, borderRadius: BorderRadius.circular(AppRadius.sm)),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(listing.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium),
+                    Text(
+                      listing.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium,
+                    ),
                     Text(
                       Fmt.price(listing.price, currency: listing.currency),
                       style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
@@ -315,8 +325,8 @@ class _DayDivider extends StatelessWidget {
     final label = DateUtils.isSameDay(day, now)
         ? 'Today'
         : DateUtils.isSameDay(day, now.subtract(const Duration(days: 1)))
-            ? 'Yesterday'
-            : Fmt.date(day);
+        ? 'Yesterday'
+        : Fmt.date(day);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Center(
@@ -324,7 +334,7 @@ class _DayDivider extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
           ),
           child: Text(label, style: Theme.of(context).textTheme.labelSmall),
         ),
@@ -356,46 +366,49 @@ class _Bubble extends StatelessWidget {
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(18),
-              topRight: const Radius.circular(18),
-              bottomLeft: Radius.circular(mine ? 18 : 4),
-              bottomRight: Radius.circular(mine ? 4 : 18),
+              topLeft: const Radius.circular(AppRadius.lg),
+              topRight: const Radius.circular(AppRadius.lg),
+              bottomLeft: Radius.circular(mine ? AppRadius.lg : 4),
+              bottomRight: Radius.circular(mine ? 4 : AppRadius.lg),
             ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              if (viewing)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.event_available_rounded, size: 16, color: fg),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Viewing request · ${Fmt.dateTime(message.viewingAt)}',
-                        style: theme.textTheme.labelMedium?.copyWith(color: fg, fontWeight: FontWeight.w700),
-                      ),
+          // Text reads from the left; the timestamp sits bottom-right.
+          child: IntrinsicWidth(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (viewing)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.event_available_rounded, size: 16, color: fg),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Viewing request · ${Fmt.dateTime(message.viewingAt)}',
+                          style: theme.textTheme.labelMedium?.copyWith(color: fg, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+                SelectableText(message.text, style: theme.textTheme.bodyMedium?.copyWith(color: fg)),
+                const SizedBox(height: 2),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Text(
+                      message.isPending ? 'Sending…' : Fmt.time(message.sentAt),
+                      style: theme.textTheme.labelSmall?.copyWith(color: fg.withValues(alpha: 0.7), fontSize: 10.5),
+                    ),
+                    if (mine && message.isPending) ...[
+                      const SizedBox(width: 4),
+                      Icon(Icons.schedule_rounded, size: 11, color: fg.withValues(alpha: 0.7)),
                     ],
-                  ),
-                ),
-              SelectableText(message.text, style: theme.textTheme.bodyMedium?.copyWith(color: fg)),
-              const SizedBox(height: 2),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    message.isPending ? 'Sending…' : Fmt.time(message.sentAt),
-                    style: theme.textTheme.labelSmall?.copyWith(color: fg.withValues(alpha: 0.7), fontSize: 10.5),
-                  ),
-                  if (mine && message.isPending) ...[
-                    const SizedBox(width: 4),
-                    Icon(Icons.schedule_rounded, size: 11, color: fg.withValues(alpha: 0.7)),
                   ],
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

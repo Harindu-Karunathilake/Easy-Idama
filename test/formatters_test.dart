@@ -33,7 +33,8 @@ void main() {
       expect(Fmt.size(1, SizeUnit.perches), '1 perch');
       expect(Fmt.size(1, SizeUnit.acres), '1 acre');
       expect(Fmt.size(1.5, SizeUnit.acres), '1.5 acres');
-      expect(Fmt.size(1200, SizeUnit.sqft), '1200 sq ft');
+      expect(Fmt.size(1200, SizeUnit.sqft), '1,200 sq ft');
+      expect(Fmt.size(0.25, SizeUnit.acres), '0.25 acres');
     });
     test('empty for missing size', () {
       expect(Fmt.size(null, SizeUnit.perches), '');

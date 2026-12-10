@@ -215,8 +215,8 @@ class UpdateService {
               children: [
                 Text(
                   forced
-                      ? 'This version of EasyIdama is no longer supported. Install version ${release.version} to continue.'
-                      : 'EasyIdama ${release.version} is ready to install.',
+                      ? 'This version of Easy Idama is no longer supported. Install version ${release.version} to continue.'
+                      : 'Easy Idama ${release.version} is ready to install.',
                 ),
                 if (release.notes.isNotEmpty) ...[
                   const SizedBox(height: 12),
@@ -265,7 +265,7 @@ class UpdateService {
         child: AlertDialog(
           title: const Text('Update required'),
           content: const Text(
-            'This version of EasyIdama is no longer supported. Please install the latest version.',
+            'This version of Easy Idama is no longer supported. Please install the latest version.',
           ),
           actions: [
             FilledButton(

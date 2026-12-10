@@ -8,6 +8,7 @@ import '../../core/ui.dart';
 import '../../core/validators.dart';
 import '../../services/update_service.dart';
 import '../../state/session.dart';
+import 'preferences_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -41,6 +42,14 @@ class SettingsScreen extends StatelessWidget {
               onTap: () => showDialog<void>(context: context, builder: (_) => const _ChangePasswordDialog()),
             ),
           ],
+          _header(context, 'Personalisation'),
+          ListTile(
+            leading: const Icon(Icons.tune_rounded),
+            title: const Text('Your interests'),
+            subtitle: const Text('Property types and districts for your home screen'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PreferencesScreen())),
+          ),
           _header(context, 'App'),
           ListTile(
             leading: const Icon(Icons.system_update_outlined),
@@ -92,7 +101,7 @@ class SettingsScreen extends StatelessWidget {
   }
 
   Widget _header(BuildContext context, String text) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 24, 16, 4),
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 4),
         child: Text(
           text,
           style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.primary),
