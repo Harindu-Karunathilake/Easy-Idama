@@ -1,0 +1,19 @@
+{
+  "name": "easy-idama-functions",
+  "private": true,
+  "description": "Cloud Functions for EasyIdama: PayHere payments, notifications, admin and account actions.",
+  "main": "index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "serve": "firebase emulators:start --only functions,firestore,auth,storage",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.6.0",
+    "firebase-functions": "^7.4.0"
+  }
+}

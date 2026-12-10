@@ -1,0 +1,133 @@
+# Builds signed Android packages whenever a GitHub release is published and
+# attaches them to the release. Installed apps check the latest release on
+# launch (lib/services/update_service.dart) and offer the new APK.
+#
+# Release steps:
+#   1. Bump `version:` in pubspec.yaml (optional; the tag wins).
+#   2. On GitHub: Releases > Draft a new release > tag "v1.2.3" > Publish.
+#   3. This workflow attaches easy-idama-v1.2.3.apk and .aab to the release.
+#
+# The Android version code is derived from the tag (1.2.3 -> 10203) so every
+# release is higher than the last. Pre-releases are built too, but the app
+# only offers full releases.
+#
+# Required repository secrets (Settings > Secrets and variables > Actions):
+#   ANDROID_KEYSTORE_BASE64   base64 of the upload keystore (.jks)
+#   ANDROID_KEYSTORE_PASSWORD keystore password
+#   ANDROID_KEY_ALIAS         key alias (e.g. upload)
+#   ANDROID_KEY_PASSWORD      key password
+
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to (re)build, e.g. v1.0.0
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Work out version from tag
+        id: version
+        run: |
+          if [[ ! "$TAG" =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::Release tag '$TAG' must look like v1.2.3"
+            exit 1
+          fi
+          major=${BASH_REMATCH[1]}; minor=${BASH_REMATCH[2]}; patch=${BASH_REMATCH[3]}
+          if (( minor > 99 || patch > 99 )); then
+            echo "::error::Minor and patch must be 0-99 so the version code stays ordered"
+            exit 1
+          fi
+          echo "name=$major.$minor.$patch" >> "$GITHUB_OUTPUT"
+          echo "code=$(( major * 10000 + minor * 100 + patch ))" >> "$GITHUB_OUTPUT"
+
+      - name: Check signing secrets
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=()
+          [[ -z "$KS" ]] && missing+=(ANDROID_KEYSTORE_BASE64)
+          [[ -z "$KS_PASS" ]] && missing+=(ANDROID_KEYSTORE_PASSWORD)
+          [[ -z "$ALIAS" ]] && missing+=(ANDROID_KEY_ALIAS)
+          [[ -z "$KEY_PASS" ]] && missing+=(ANDROID_KEY_PASSWORD)
+          if (( ${#missing[@]} )); then
+            echo "::error::Missing repository secrets: ${missing[*]}. See README > Releases."
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.2
+          cache: true
+
+      - name: Install packages
+        run: flutter pub get
+
+      - name: Analyze and test
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Set up signing
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KS" | base64 --decode > android/app/upload-keystore.jks
+          cat > android/key.properties <<PROPS
+          storeFile=upload-keystore.jks
+          storePassword=$KS_PASS
+          keyAlias=$ALIAS
+          keyPassword=$KEY_PASS
+          PROPS
+
+      - name: Build APK and App Bundle
+        run: |
+          args=(--release --build-name=${{ steps.version.outputs.name }} --build-number=${{ steps.version.outputs.code }})
+          flutter build apk "${args[@]}"
+          flutter build appbundle "${args[@]}"
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/easy-idama-$TAG.apk"
+          cp build/app/outputs/bundle/release/app-release.aab "dist/easy-idama-$TAG.aab"
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Remove signing files
+        if: always()
+        run: rm -f android/app/upload-keystore.jks android/key.properties
