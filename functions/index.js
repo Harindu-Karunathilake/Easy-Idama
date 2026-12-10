@@ -7,6 +7,7 @@
  *  Notifications onChatMessageCreated, onListingCreated, onListingUpdated
  *  Clean-up      onListingDeleted
  *  Accounts      deleteMyAccount, adminSetUserRole, adminSetUserStatus, adminDeleteUser
+ *  Sharing       listingPage (HTTPS, behind Firebase Hosting at /l/<listingId>)
  *
  * Configuration (see README "Backend setup"):
  *  functions/.env           FUNCTIONS_REGION, PAYHERE_MERCHANT_ID, PAYHERE_SANDBOX
@@ -28,6 +29,7 @@ const {
 const {defineSecret, defineString, defineBoolean} = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const payhere = require("./src/payhere");
+const share = require("./src/share");
 
 initializeApp();
 const db = getFirestore();
@@ -47,6 +49,14 @@ const PAYHERE_SANDBOX = defineBoolean("PAYHERE_SANDBOX", {
 // The per-app "Merchant Secret" shown when the app package (lk.easyidama.app)
 // is added under PayHere > Integrations. Never ship this in the app.
 const PAYHERE_APP_SECRET = defineSecret("PAYHERE_APP_SECRET");
+
+// Public site that serves share links (Firebase Hosting). Must match
+// AppConfig.shareBaseUrl in the app.
+const SHARE_BASE_URL = defineString("SHARE_BASE_URL", {
+  default: "https://easy-idama-1234.web.app",
+  description: "Base URL of the Firebase Hosting site that serves /l/<listingId> share links.",
+});
+const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=lk.easyidama.app";
 
 const DEFAULT_VERIFICATION_FEE_LKR = 2500;
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
@@ -476,4 +486,48 @@ exports.adminDeleteUser = onCall(async (request) => {
   }
   await deleteUserData(uid);
   return {ok: true};
+});
+
+// ---------------------------------------------------------------------------
+// share links
+// ---------------------------------------------------------------------------
+
+/**
+ * GET /l/<listingId>: a page with Open Graph tags so a shared link shows a
+ * card (cover photo, price, title, type, size, place, verified, features) in
+ * WhatsApp, Facebook, X and other apps. Only approved or sold listings are
+ * shown; anything else gets a neutral "not available" page.
+ */
+exports.listingPage = onRequest({invoker: "public", memory: "256MiB"}, async (req, res) => {
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    res.status(405).send("Method Not Allowed");
+    return;
+  }
+  const base = SHARE_BASE_URL.value().replace(/\/+$/, "");
+  const id = share.listingIdFromPath(req.path);
+  const notFound = () => {
+    res.set("Cache-Control", "public, max-age=300, s-maxage=600");
+    res.status(404).type("html").send(share.renderNotFoundPage({homeUrl: base, storeUrl: PLAY_STORE_URL}));
+  };
+  if (!id) return notFound();
+
+  let snap;
+  try {
+    snap = await db.collection("Listings").doc(id).get();
+  } catch (err) {
+    logger.error("listingPage read failed", {id, err: err.message});
+    res.status(500).send("Something went wrong. Please try again.");
+    return;
+  }
+  if (!snap.exists || !share.PUBLIC_STATUSES.has(snap.get("status"))) return notFound();
+
+  const card = share.listingCard(id, snap.data());
+  const html = share.renderListingPage(card, {
+    pageUrl: `${base}/l/${id}`,
+    appUrl: `easyidama://app/l/${id}`,
+    storeUrl: PLAY_STORE_URL,
+  });
+  // Cached by the Hosting CDN for an hour; edits show up within that time.
+  res.set("Cache-Control", "public, max-age=600, s-maxage=3600");
+  res.status(200).type("html").send(html);
 });

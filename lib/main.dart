@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'config/emulators.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
@@ -14,8 +15,19 @@ Future<void> main() async {
 
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-  // App Check proves requests come from the real app. It only blocks traffic
-  // once enforcement is switched on in the Firebase console.
+  if (useEmulators) {
+    await connectToEmulators();
+  } else {
+    await _activateAppCheck();
+  }
+
+  final prefs = await SharedPreferences.getInstance();
+  runApp(EasyIdamaApp(prefs: prefs));
+}
+
+/// App Check proves requests come from the real app. It only blocks traffic
+/// once enforcement is switched on in the Firebase console.
+Future<void> _activateAppCheck() async {
   try {
     await FirebaseAppCheck.instance.activate(
       providerAndroid: kReleaseMode
@@ -28,7 +40,4 @@ Future<void> main() async {
   } catch (e) {
     debugPrint('App Check not active: $e');
   }
-
-  final prefs = await SharedPreferences.getInstance();
-  runApp(EasyIdamaApp(onboardingSeen: prefs.getBool(onboardingSeenKey) ?? false));
 }

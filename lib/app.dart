@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -5,25 +6,28 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'config/app_config.dart';
 import 'core/theme.dart';
 import 'core/ui.dart';
+import 'screens/auth/sign_in_screen.dart';
+import 'screens/auth/sign_up_screen.dart';
+import 'screens/listing/listing_detail_screen.dart';
 import 'screens/shell/main_shell.dart';
 import 'screens/startup/onboarding_screen.dart';
 import 'services/notification_service.dart';
 import 'services/update_service.dart';
 import 'state/favorites_store.dart';
+import 'state/preferences_store.dart';
 import 'state/session.dart';
 
-const onboardingSeenKey = 'onboardingSeen';
-
 class EasyIdamaApp extends StatelessWidget {
-  const EasyIdamaApp({super.key, required this.onboardingSeen});
+  const EasyIdamaApp({super.key, required this.prefs});
 
-  final bool onboardingSeen;
+  final SharedPreferences prefs;
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => Session()..start()),
+        ChangeNotifierProvider(create: (_) => PreferencesStore(prefs)),
         ChangeNotifierProxyProvider<Session, FavoritesStore>(
           create: (_) => FavoritesStore(),
           update: (_, session, favorites) => favorites!..bind(session),
@@ -37,7 +41,32 @@ class EasyIdamaApp extends StatelessWidget {
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
         themeMode: ThemeMode.system,
-        home: StartupGate(onboardingSeen: onboardingSeen),
+        // Screens without an app bar (Home, onboarding) still need status bar
+        // icons that contrast with the background in light and dark mode.
+        builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: Theme.of(context).brightness == Brightness.dark
+              ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent)
+              : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent),
+          child: child!,
+        ),
+        home: const StartupGate(),
+        // Share links (https://…/l/<id> and easyidama://app/l/<id>) arrive
+        // as the route "/l/<id>" and open that listing.
+        onGenerateRoute: (settings) {
+          final id = AppConfig.listingIdFromPath(settings.name);
+          if (id == null) return null;
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (_) => ListingDetailScreen(listingId: id),
+          );
+        },
+        onUnknownRoute: (settings) => MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => Scaffold(
+            appBar: AppBar(),
+            body: const Center(child: Text("This link doesn't point to a listing.")),
+          ),
+        ),
       ),
     );
   }
@@ -46,16 +75,14 @@ class EasyIdamaApp extends StatelessWidget {
 /// First launch shows onboarding; afterwards the app opens on Home.
 /// Browsing needs no account.
 class StartupGate extends StatefulWidget {
-  const StartupGate({super.key, required this.onboardingSeen});
-
-  final bool onboardingSeen;
+  const StartupGate({super.key});
 
   @override
   State<StartupGate> createState() => _StartupGateState();
 }
 
 class _StartupGateState extends State<StartupGate> {
-  late bool _seen = widget.onboardingSeen;
+  late bool _seen = context.read<PreferencesStore>().onboardingSeen;
 
   @override
   void initState() {
@@ -66,10 +93,23 @@ class _StartupGateState extends State<StartupGate> {
     });
   }
 
-  Future<void> _finishOnboarding() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(onboardingSeenKey, true);
-    if (mounted) setState(() => _seen = true);
+  Future<void> _finishOnboarding(OnboardingResult result) async {
+    final store = context.read<PreferencesStore>();
+    await store.save(intent: result.intent, categories: result.categories, districts: result.districts);
+    await store.markOnboardingSeen();
+    if (!mounted) return;
+    setState(() => _seen = true);
+    // Open the account screen on top of Home, so backing out lands there.
+    final Widget? next = switch (result.exit) {
+      OnboardingExit.signUp => const SignUpScreen(),
+      OnboardingExit.signIn => const SignInScreen(),
+      OnboardingExit.guest => null,
+    };
+    if (next != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => navigatorKey.currentState?.push(MaterialPageRoute<bool>(builder: (_) => next)),
+      );
+    }
   }
 
   @override
@@ -78,7 +118,11 @@ class _StartupGateState extends State<StartupGate> {
       duration: const Duration(milliseconds: 400),
       child: _seen
           ? const MainShell(key: ValueKey('shell'))
-          : OnboardingScreen(key: const ValueKey('onboarding'), onFinished: _finishOnboarding),
+          : OnboardingScreen(
+              key: const ValueKey('onboarding'),
+              onFinished: _finishOnboarding,
+              requestNotifications: NotificationService.instance.requestPermission,
+            ),
     );
   }
 }

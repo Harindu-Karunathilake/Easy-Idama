@@ -1,5 +1,8 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../core/theme.dart';
+
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -48,11 +51,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       _error = null;
     });
     try {
-      await context.read<Session>().auth.signUp(
-            name: _name.text,
-            email: _email.text,
-            password: _password.text,
-          );
+      await context.read<Session>().auth.signUp(name: _name.text, email: _email.text, password: _password.text);
       if (!mounted) return;
       await Navigator.push<bool>(
         context,
@@ -77,7 +76,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       appBar: AppBar(),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          padding: const EdgeInsets.fromLTRB(AppSpacing.page, 0, AppSpacing.page, AppSpacing.xl),
           child: AutofillGroup(
             child: Form(
               key: _form,
@@ -105,10 +104,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     keyboardType: TextInputType.emailAddress,
                     autofillHints: const [AutofillHints.email],
                     textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(
-                      labelText: 'Email',
-                      prefixIcon: Icon(Icons.mail_outline_rounded),
-                    ),
+                    decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.mail_outline_rounded)),
                     validator: Validators.email,
                   ),
                   const SizedBox(height: 14),
@@ -150,11 +146,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         style: theme.textTheme.bodySmall,
                         children: [
                           const TextSpan(text: 'I agree to the '),
-                          TextSpan(
-                            text: 'Terms of Service',
-                            style: linkStyle,
-                            recognizer: _link(AppConfig.termsUrl),
-                          ),
+                          TextSpan(text: 'Terms of Service', style: linkStyle, recognizer: _link(AppConfig.termsUrl)),
                           const TextSpan(text: ' and '),
                           TextSpan(
                             text: 'Privacy Policy',
@@ -165,19 +157,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       ),
                     ),
                   ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 8),
-                    AuthErrorBanner(_error!),
-                  ],
+                  if (_error != null) ...[const SizedBox(height: 8), AuthErrorBanner(_error!)],
                   const SizedBox(height: 16),
                   FilledButton(
                     onPressed: _busy ? null : _submit,
                     child: _busy
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2.5),
-                          )
+                        ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
                         : const Text('Create account'),
                   ),
                   const SizedBox(height: 12),

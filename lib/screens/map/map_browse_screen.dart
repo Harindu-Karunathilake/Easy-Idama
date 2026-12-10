@@ -11,6 +11,7 @@ import '../../services/location_service.dart';
 import '../../widgets/common.dart';
 import '../../widgets/listing_card.dart';
 import 'map_widgets.dart';
+import '../../core/theme.dart';
 
 /// Browse listings on a map. Pass [listings] to show a search result set;
 /// otherwise every live listing with a pinned location is loaded.
@@ -122,7 +123,7 @@ class _MapBrowseScreenState extends State<MapBrowseScreen> {
                       height: 22,
                       child: Container(
                         decoration: BoxDecoration(
-                          color: Colors.blue,
+                          color: AppColors.brand,
                           shape: BoxShape.circle,
                           border: Border.all(color: Colors.white, width: 3),
                         ),

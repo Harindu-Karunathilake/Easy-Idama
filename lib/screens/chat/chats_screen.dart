@@ -81,7 +81,7 @@ class _ThreadListState extends State<_ThreadList> {
             final mine = t.lastSenderId == widget.uid;
             final deleted = t.deletedUsers.contains(other.uid);
             return ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
               leading: UserAvatar(name: other.name, photoUrl: other.photoUrl, radius: 26),
               title: Row(
                 children: [

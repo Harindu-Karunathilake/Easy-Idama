@@ -161,7 +161,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Card, eZ Cash, mCash and bank payments by PayHere. EasyIdama never sees your card details.',
+            'Card, eZ Cash, mCash and bank payments by PayHere. Easy Idama never sees your card details.',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall,
           ),

@@ -4,11 +4,11 @@ import 'package:provider/provider.dart';
 import '../../services/chat_service.dart';
 import '../../state/session.dart';
 import '../account/account_screen.dart';
-import '../auth/auth_guard.dart';
 import '../chat/chats_screen.dart';
 import '../home/home_screen.dart';
 import '../search/search_screen.dart';
 import '../sell/listing_form_screen.dart';
+import '../../core/theme.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -32,13 +32,7 @@ class _MainShellState extends State<MainShell> {
 
   Future<void> _onSelect(int i) async {
     if (i == 2) {
-      final ok = await requireAccount(
-        context,
-        reason: 'Sign in to list your property.',
-        verified: true,
-      );
-      if (!ok || !mounted) return;
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => const ListingFormScreen()));
+      await openSellFlow(context);
       return;
     }
     setState(() => _index = i);
@@ -74,13 +68,22 @@ class _MainShellState extends State<MainShell> {
                   label: 'Search',
                 ),
                 NavigationDestination(
-                  icon: Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primary,
-                      borderRadius: BorderRadius.circular(12),
+                  // Laid out at the standard 24 px icon height so the label
+                  // lines up with the other tabs; drawn larger on top.
+                  icon: SizedBox(
+                    height: 24,
+                    child: OverflowBox(
+                      maxHeight: 36,
+                      child: Container(
+                        width: 40,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.primary,
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                        ),
+                        child: Icon(Icons.add_rounded, color: Theme.of(context).colorScheme.onPrimary),
+                      ),
                     ),
-                    child: const Icon(Icons.add_rounded, color: Colors.white),
                   ),
                   label: 'Sell',
                 ),

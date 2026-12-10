@@ -6,6 +6,7 @@ import '../../services/listing_service.dart';
 import '../../widgets/badges.dart';
 import '../../widgets/common.dart';
 import '../../widgets/listing_card.dart';
+import '../../core/theme.dart';
 
 /// Every listing, including ones created by the first app version.
 class AdminListingsScreen extends StatefulWidget {
@@ -102,7 +103,7 @@ class _AdminListingsScreenState extends State<AdminListingsScreen> {
                 height: 48,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
                   children: [
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
@@ -147,9 +148,9 @@ class _AdminListingsScreenState extends State<AdminListingsScreen> {
                                         children: [
                                           StatusChip(l.status),
                                           if (l.featured)
-                                            const Pill(label: 'Featured', color: Colors.amber, icon: Icons.star_rounded),
+                                            const Pill(label: 'Featured', color: AppColors.featured, icon: Icons.star_rounded),
                                           if (l.createdAt == null)
-                                            const Pill(label: 'Old app', color: Colors.grey),
+                                            const Pill(label: 'Old app', color: AppColors.neutral),
                                         ],
                                       ),
                                       trailing: PopupMenuButton<String>(

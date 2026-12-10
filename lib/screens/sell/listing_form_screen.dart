@@ -15,7 +15,17 @@ import '../../models/listing.dart';
 import '../../services/listing_service.dart';
 import '../../state/session.dart';
 import '../../widgets/app_image.dart';
+import '../auth/auth_guard.dart';
 import '../map/location_picker_screen.dart';
+import '../../core/theme.dart';
+
+/// Starts a new listing, asking the user to sign in and confirm their email
+/// first if needed. Used by every "Sell" / "List your property" button.
+Future<void> openSellFlow(BuildContext context) async {
+  final ok = await requireAccount(context, reason: 'Sign in to list your property.', verified: true);
+  if (!ok || !context.mounted) return;
+  await Navigator.push(context, MaterialPageRoute(builder: (_) => const ListingFormScreen()));
+}
 
 /// Create a listing, or edit one when [existing] is given. Every save sends
 /// the listing to the review queue.
@@ -66,9 +76,12 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
   void initState() {
     super.initState();
     if (_editing) {
-      _service.getDocuments(_e!.id).then((d) {
-        if (mounted) setState(() => _existingDocs = d);
-      }).catchError((_) {});
+      _service
+          .getDocuments(_e!.id)
+          .then((d) {
+            if (mounted) setState(() => _existingDocs = d);
+          })
+          .catchError((_) {});
     } else {
       final phone = context.read<Session>().profile?.phone;
       if (phone != null) _phone.text = phone;
@@ -219,34 +232,30 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
     );
 
     final progress = ValueNotifier<String>('Preparing…');
-    final ok = await runWithProgress<bool>(
-      context,
-      () async {
-        if (_editing) {
-          await _service.update(
-            original: _e!,
-            edited: draft,
-            keptPhotoUrls: _keptPhotos,
-            newPhotos: _newPhotos,
-            deed: _deed,
-            plan: _plan,
-            onProgress: (s) => progress.value = s,
-          );
-        } else {
-          await _service.create(
-            id: _service.newId(),
-            uid: uid,
-            draft: draft,
-            photos: _newPhotos,
-            deed: _deed,
-            plan: _plan,
-            onProgress: (s) => progress.value = s,
-          );
-        }
-        return true;
-      },
-      progress: progress,
-    );
+    final ok = await runWithProgress<bool>(context, () async {
+      if (_editing) {
+        await _service.update(
+          original: _e!,
+          edited: draft,
+          keptPhotoUrls: _keptPhotos,
+          newPhotos: _newPhotos,
+          deed: _deed,
+          plan: _plan,
+          onProgress: (s) => progress.value = s,
+        );
+      } else {
+        await _service.create(
+          id: _service.newId(),
+          uid: uid,
+          draft: draft,
+          photos: _newPhotos,
+          deed: _deed,
+          plan: _plan,
+          onProgress: (s) => progress.value = s,
+        );
+      }
+      return true;
+    }, progress: progress);
     progress.dispose();
     if (ok != true || !mounted) return;
 
@@ -294,7 +303,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
           key: _form,
           onChanged: _touch,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            padding: const EdgeInsets.fromLTRB(AppSpacing.page, AppSpacing.sm, AppSpacing.page, AppSpacing.xxl),
             children: [
               if (_editing && _e!.status == ListingStatus.approved)
                 _InfoCard(
@@ -327,6 +336,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
               _Section(
                 title: 'Basics',
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Wrap(
                       spacing: 8,
@@ -400,9 +410,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
                           child: DropdownButtonFormField<SizeUnit>(
                             initialValue: _unit,
                             decoration: const InputDecoration(labelText: 'Unit'),
-                            items: [
-                              for (final u in SizeUnit.values) DropdownMenuItem(value: u, child: Text(u.label)),
-                            ],
+                            items: [for (final u in SizeUnit.values) DropdownMenuItem(value: u, child: Text(u.label))],
                             onChanged: (u) => setState(() {
                               _unit = u ?? SizeUnit.perches;
                               _touch();
@@ -422,9 +430,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
                       initialValue: _district,
                       isExpanded: true,
                       decoration: const InputDecoration(labelText: 'District'),
-                      items: [
-                        for (final d in SriLanka.districts) DropdownMenuItem(value: d, child: Text(d)),
-                      ],
+                      items: [for (final d in SriLanka.districts) DropdownMenuItem(value: d, child: Text(d))],
                       validator: (v) => v == null ? 'Choose the district' : null,
                       onChanged: (v) => setState(() {
                         _district = v;
@@ -480,7 +486,8 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
                   maxLength: 5000,
                   textCapitalization: TextCapitalization.sentences,
                   decoration: const InputDecoration(
-                    hintText: 'Describe the land: access road, utilities, surroundings, deed type, '
+                    hintText:
+                        'Describe the land: access road, utilities, surroundings, deed type, '
                         'how soon it can be transferred…',
                     alignLabelWithHint: true,
                   ),
@@ -541,7 +548,8 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
               ),
               _Section(
                 title: 'Ownership documents (private)',
-                subtitle: 'Only you and the EasyIdama review team can see these. '
+                subtitle:
+                    'Only you and the Easy Idama review team can see these. '
                     'A deed is needed if you want the Verified badge.',
                 child: Column(
                   children: [
@@ -690,11 +698,11 @@ class _PhotoStrip extends StatelessWidget {
               padding: const EdgeInsets.only(right: 10),
               child: InkWell(
                 onTap: onAdd,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 child: Container(
                   width: 104,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(color: theme.colorScheme.primary, width: 1.5),
                     color: theme.colorScheme.primaryContainer.withValues(alpha: 0.3),
                   ),
@@ -723,7 +731,7 @@ class _PhotoStrip extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.6),
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
                         ),
                         child: const Text('Cover', style: TextStyle(color: Colors.white, fontSize: 10)),
                       ),
@@ -743,7 +751,7 @@ class _PhotoStrip extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ClipRRect(borderRadius: BorderRadius.circular(14), child: image),
+          ClipRRect(borderRadius: BorderRadius.circular(AppRadius.md), child: image),
           Positioned(
             right: 4,
             top: 4,
@@ -797,8 +805,8 @@ class _DocumentTile extends StatelessWidget {
           name == null
               ? 'PDF or photo, up to 20 MB'
               : picked != null
-                  ? '$name (new)'
-                  : name,
+              ? '$name (new)'
+              : name,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),

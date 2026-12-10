@@ -1,67 +1,167 @@
-# EasyIdama
+<p align="center">
+  <img src="assets/wordmark.png" alt="Easy Idama" height="72">
+</p>
 
-A Sri Lankan land and property marketplace. Buyers browse, search and map
-listings and chat with sellers; sellers list land with photos, a map pin and
-private ownership documents; an admin team reviews every listing and can award
-a paid **Verified** badge after checking the deed.
+<p align="center">
+  <b>Find, buy and sell land in Sri Lanka.</b><br>
+  Verified listings, a map of every plot, and direct chat with sellers.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Harindu-Karunathilake/Easy-Idama/actions/workflows/ci.yml"><img src="https://github.com/Harindu-Karunathilake/Easy-Idama/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Harindu-Karunathilake/Easy-Idama/releases/latest"><img src="https://img.shields.io/github/v/release/Harindu-Karunathilake/Easy-Idama?label=release" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter" alt="Flutter 3.50">
+  <img src="https://img.shields.io/badge/Firebase-Auth%20%C2%B7%20Firestore%20%C2%B7%20Functions-FFCA28?logo=firebase&logoColor=black" alt="Firebase">
+</p>
+
+---
+
+Easy Idama is a land and property marketplace for Sri Lanka. Buyers browse,
+search and map listings and chat with sellers. Sellers list land with photos,
+a map pin and private ownership documents. An admin team reviews every
+listing and can award a paid **Verified** badge after checking the deed.
 
 Built with Flutter (Android first, iOS ready) and Firebase (Auth, Firestore,
 Storage, Cloud Functions, Cloud Messaging, App Check). Payments go through
 PayHere in LKR.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/onboarding.jpg" width="200"><br><sub>Welcome</sub></td>
+    <td align="center"><img src="docs/screenshots/onboarding-interests.jpg" width="200"><br><sub>Pick your interests</sub></td>
+    <td align="center"><img src="docs/screenshots/home.jpg" width="200"><br><sub>Home, picked for you</sub></td>
+    <td align="center"><img src="docs/screenshots/listing.jpg" width="200"><br><sub>Listing</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/listing-details.jpg" width="200"><br><sub>Features, map and seller</sub></td>
+    <td align="center"><img src="docs/screenshots/search.jpg" width="200"><br><sub>Search</sub></td>
+    <td align="center"><img src="docs/screenshots/map.jpg" width="200"><br><sub>Map of listings</sub></td>
+    <td align="center"><img src="docs/screenshots/chat.jpg" width="200"><br><sub>Chat and viewing requests</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/sell.jpg" width="200"><br><sub>List your property</sub></td>
+    <td align="center"><img src="docs/screenshots/dark-mode.jpg" width="200"><br><sub>Dark mode</sub></td>
+    <td></td>
+    <td></td>
+  </tr>
+</table>
+
+<sub>Screenshots use the sample data from <code>tool/seed</code> running on the
+Firebase emulators: the people, prices and listings are made up. Photos are
+from <a href="https://unsplash.com">Unsplash</a>, credited in
+<a href="tool/seed/photos/CREDITS.md">tool/seed/photos/CREDITS.md</a>.</sub>
+
 ## Features
 
+**For buyers**
+
 - Browse without an account; sign in to save, chat or sell
+- Onboarding asks what you are here for and which property types and
+  districts interest you, then Home shows **Picked for you** (editable any
+  time under Settings > Your interests)
 - Home feed with featured and latest listings, infinite scroll
 - Search by keyword, type, district, price and size (perches/acres/sq ft
   converted automatically), verified-only, four sort orders, recent searches
 - Map view (OpenStreetMap) with price pins, "my location" and directions
 - Listing page: photo gallery with zoom, price per perch, features, map,
   seller card, safety tips, share, report, similar listings in the district
+- Share any listing: the link (`https://easy-idama-1234.web.app/l/<id>`)
+  shows a preview card in WhatsApp, Facebook, X and other apps with the
+  cover photo, price, title, type, size, place, verified badge and key
+  features, and opens the listing in the app when it is installed
+- In-app chat with unread counts, viewing requests, block and report
+- Push notifications and an in-app notification inbox
+
+**For sellers**
+
 - Sell flow: up to 10 photos (gallery or camera), map pin, features, phone,
   private deed and survey plan uploads; every new or edited listing goes to
   admin review
 - Verified badge: one-time PayHere payment, admins check the documents
-- In-app chat with unread counts, viewing requests, block and report
-- Push notifications and an in-app notification inbox
-- Account: my listings (edit, mark sold, delete, get verified), saved
-  listings, profile photo, settings, change password, **delete account**
-- Admin: dashboard counts, review queue, verification queue with document
-  viewer, reports, users (roles, suspend, delete), all listings (feature,
-  delete, upgrade first-version listings), fee and minimum-version settings
+- My listings: edit, mark sold, delete, get verified
+
+**For admins**
+
+- Dashboard counts, review queue, verification queue with document viewer,
+  reports, users (roles, suspend, delete), all listings (feature, delete,
+  upgrade first-version listings), fee and minimum-version settings
+
+**Everywhere**
+
+- Account: saved listings, profile photo, settings, change password,
+  **delete account**
 - Auto-update: Play installs use Google Play in-app updates; APK installs
-  check the latest GitHub release and offer the new APK; admins can force
-  an update with a minimum build number
-- Light and dark themes
+  check the latest GitHub release and offer the new APK; admins can force an
+  update with a minimum build number
+- Light and dark themes from one set of design tokens (`AppColors`,
+  `AppRadius`, `AppSpacing` in `lib/core/theme.dart`)
+
+## Tech stack
+
+| Layer | Tools |
+| --- | --- |
+| App | Flutter 3.50, Provider, flutter_map (OpenStreetMap), shared_preferences |
+| Backend | Firebase Auth, Cloud Firestore, Cloud Storage, Cloud Functions (Node 22), Cloud Messaging, App Check |
+| Payments | PayHere (LKR), confirmed only by the signed server notification |
+| CI/CD | GitHub Actions: analyze and test on every push; tagged releases build the APK and AAB |
 
 ## Project layout
 
 ```
 lib/
-  config/       app-wide settings (support email, URLs, map tiles…)
-  core/         theme, formatters, validators, error messages, UI helpers
+  config/       app-wide settings (support email, URLs, map tiles, emulators)
+  core/         theme and design tokens, formatters, validators, errors, UI helpers
   models/       Listing, ListingFilter, AppUser, chat, notifications
   services/     Firestore/Storage/Functions access, payments, updates
-  state/        Session (auth + profile) and FavoritesStore
-  screens/      one folder per area (home, search, listing, sell, chat…)
-  widgets/      shared widgets (cards, badges, empty states…)
+  state/        Session (auth + profile), FavoritesStore, PreferencesStore
+  screens/      one folder per area (startup, home, search, listing, sell, chat…)
+  widgets/      shared widgets (cards, carousels, badges, empty states…)
 functions/      Cloud Functions (payments, notifications, moderation, account deletion)
+tool/seed/      sample data and photos for the local emulators
 firestore.rules, storage.rules, firestore.indexes.json
 .github/workflows/  CI and the release build
-docs/           launch checklist, privacy policy, terms
+docs/           launch checklist, privacy policy, terms, screenshots
 ```
 
-## Running locally
+## Getting started
 
-Requirements: Flutter 3.50+, Android Studio (SDK + JDK 17), Node 22 for
-functions, the Firebase CLI (`npm i -g firebase-tools`).
+Requirements: Flutter 3.50+, Android Studio (SDK + JDK 17), Node 22, and the
+Firebase CLI (`npm i -g firebase-tools`).
 
 ```sh
 flutter pub get
 flutter run
 ```
 
-Tests and checks:
+That runs against the live Firebase project. To work without touching it,
+use the local emulators below.
+
+### Try it with sample data (no Firebase project needed)
+
+The Firebase emulators plus the seed script give you a working app with
+12 listings, 4 users, a chat and notifications, all on your machine.
+
+```sh
+# 1. Start Auth, Firestore and Storage emulators (needs Java 11+)
+firebase emulators:start --only auth,firestore,storage
+
+# 2. In a second terminal, load the sample data
+cd functions && npm ci && cd ..
+node tool/seed/seed.js
+
+# 3. Run the app against the emulators
+flutter run --dart-define=USE_EMULATORS=true
+```
+
+Sign in as `amaya@example.com` with password `demo-password` (the seed
+script creates it in the Auth emulator only). The seed script refuses to run
+unless the emulator host variables point at your machine, so it can't write
+to a real project. The Android emulator reaches your computer at `10.0.2.2`;
+on a real phone pass `--dart-define=EMULATOR_HOST=<your PC's LAN IP>`.
+
+### Tests and checks
 
 ```sh
 flutter analyze
@@ -91,7 +191,7 @@ The app uses project `easy-idama-1234` (see `.firebaserc`). It needs the
    ```sh
    firebase login
    firebase functions:secrets:set PAYHERE_APP_SECRET
-   firebase deploy --only firestore,storage,functions
+   firebase deploy --only firestore,storage,functions,hosting
    ```
 5. **First admin:** sign up in the app, then in the Firestore console set
    `Users/<your uid>.role` to `admin`. After that, admins manage roles from
@@ -100,6 +200,34 @@ The app uses project `easy-idama-1234` (see `.firebaserc`). It needs the
    button to give old listings the new fields. They land in the review queue.
 7. **App Check:** register Play Integrity for the Android app, watch the
    metrics for a week, then enforce it for Firestore, Storage and Functions.
+
+## Share links
+
+Sharing a listing sends `https://easy-idama-1234.web.app/l/<listingId>`.
+Firebase Hosting passes `/l/**` to the `listingPage` function, which returns
+a small page with Open Graph and Twitter Card tags (cover photo as the image,
+"price · title" as the headline, and type, size, place, verified status and
+features as the description). Social apps read those tags to draw the card.
+Only approved and sold listings are shown; pending, rejected and missing ones
+get a neutral "not available" page. The HTML is built in
+`functions/src/share.js`.
+
+- Deploy it with `firebase deploy --only hosting,functions`.
+- To use your own domain, connect it in Hosting, then change
+  `AppConfig.shareBaseUrl`, the `SHARE_BASE_URL` parameter in
+  `functions/.env` and the App Links host in `AndroidManifest.xml`.
+- **Open links in the app (Android App Links):** create
+  `hosting/.well-known/assetlinks.json` with your release key's SHA-256
+  (Play Console > App integrity, or `keytool -list -v -keystore upload-keystore.jks`):
+  ```json
+  [{"relation":["delegate_permission/common.handle_all_urls"],
+    "target":{"namespace":"android_app","package_name":"lk.easyidama.app",
+              "sha256_cert_fingerprints":["AA:BB:…"]}}]
+  ```
+  Until then, links open the web page, whose **Open in Easy Idama** button
+  uses the `easyidama://app/l/<id>` scheme.
+- Check a card with Facebook's Sharing Debugger or by pasting a link in
+  WhatsApp. Apps cache previews, so re-scrape after changing a listing.
 
 ## PayHere
 

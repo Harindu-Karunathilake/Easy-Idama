@@ -31,7 +31,7 @@ class AccountScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Account')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         children: [
           if (!session.isSignedIn)
             Card(
@@ -41,7 +41,7 @@ class AccountScreen extends StatelessWidget {
                   children: [
                     Icon(Icons.account_circle_outlined, size: 56, color: theme.colorScheme.primary),
                     const SizedBox(height: 12),
-                    Text('Sign in to EasyIdama', style: theme.textTheme.titleMedium),
+                    Text('Sign in to Easy Idama', style: theme.textTheme.titleMedium),
                     const SizedBox(height: 6),
                     Text(
                       'Save listings, chat with sellers and list your own property.',

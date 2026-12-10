@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 
 import '../../config/app_config.dart';
+import '../../core/theme.dart';
 
 /// OpenStreetMap tiles with the attribution OSM requires.
 List<Widget> baseMapLayers() => [
@@ -10,7 +11,9 @@ List<Widget> baseMapLayers() => [
         userAgentPackageName: AppConfig.mapUserAgentPackage,
         maxNativeZoom: 19,
       ),
-      SimpleAttributionLayer(builder: (_) => const Text(AppConfig.mapAttribution)),
+      SimpleAttributionLayer(
+        builder: (_) => const Text(AppConfig.mapAttribution, style: TextStyle(fontSize: 10)),
+      ),
     ];
 
 class PriceMarker extends StatelessWidget {
@@ -32,7 +35,7 @@ class PriceMarker extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(color: scheme.primary, width: 1.4),
             boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4, offset: Offset(0, 2))],
           ),
@@ -40,7 +43,7 @@ class PriceMarker extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (verified) ...[
-                Icon(Icons.verified_rounded, size: 12, color: selected ? Colors.white : Colors.green),
+                Icon(Icons.verified_rounded, size: 12, color: selected ? Colors.white : AppColors.verified),
                 const SizedBox(width: 3),
               ],
               Text(label, style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w700)),

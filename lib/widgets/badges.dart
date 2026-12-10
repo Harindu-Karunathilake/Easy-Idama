@@ -12,7 +12,7 @@ class VerifiedBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     if (compact) {
       return const Tooltip(
-        message: 'Documents verified by EasyIdama',
+        message: 'Documents verified by Easy Idama',
         child: Icon(Icons.verified_rounded, color: AppColors.verified, size: 18),
       );
     }
@@ -20,7 +20,7 @@ class VerifiedBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: AppColors.verified,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: const Row(
         mainAxisSize: MainAxisSize.min,
@@ -48,7 +48,7 @@ class StatusChip extends StatelessWidget {
       ListingStatus.approved => (AppColors.verified, Icons.check_circle_rounded),
       ListingStatus.pending => (AppColors.warning, Icons.schedule_rounded),
       ListingStatus.rejected => (AppColors.danger, Icons.error_rounded),
-      ListingStatus.sold => (Colors.blueGrey, Icons.sell_rounded),
+      ListingStatus.sold => (AppColors.sold, Icons.sell_rounded),
     };
     return Pill(label: status.label, color: color, icon: icon);
   }
@@ -67,7 +67,7 @@ class Pill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -97,7 +97,7 @@ class CategoryTag extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Text(
         category,

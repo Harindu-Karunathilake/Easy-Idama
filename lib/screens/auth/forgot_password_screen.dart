@@ -1,4 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+
+import '../../core/theme.dart';
+
 import 'package:provider/provider.dart';
 
 import '../../core/errors.dart';
@@ -54,7 +57,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       appBar: AppBar(),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          padding: const EdgeInsets.fromLTRB(AppSpacing.page, 0, AppSpacing.page, AppSpacing.xl),
           child: _sent
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -75,10 +78,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       style: theme.textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 32),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Back to sign in'),
-                    ),
+                    FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Back to sign in')),
                   ],
                 )
               : Form(
@@ -106,11 +106,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       FilledButton(
                         onPressed: _busy ? null : _submit,
                         child: _busy
-                            ? const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(strokeWidth: 2.5),
-                              )
+                            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
                             : const Text('Send reset link'),
                       ),
                     ],
