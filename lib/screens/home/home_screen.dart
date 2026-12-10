@@ -7,14 +7,17 @@ import '../../models/listing.dart';
 import '../../models/listing_filter.dart';
 import '../../services/listing_service.dart';
 import '../../services/notification_service.dart';
+import '../../state/preferences_store.dart';
 import '../../state/session.dart';
 import '../../widgets/common.dart';
 import '../../widgets/listing_card.dart';
 import '../account/notifications_screen.dart';
-import '../auth/auth_guard.dart';
+import '../account/preferences_screen.dart';
 import '../map/map_browse_screen.dart';
 import '../search/search_screen.dart';
 import '../sell/listing_form_screen.dart';
+import '../startup/preference_pickers.dart';
+import '../../core/theme.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -29,6 +32,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final List<Listing> _latest = [];
   List<Listing> _featured = const [];
+  List<Listing> _forYou = const [];
+  String? _forYouKey;
   DocumentSnapshot<Map<String, dynamic>>? _cursor;
   bool _hasMore = true;
   bool _loading = true;
@@ -74,6 +79,21 @@ class _HomeScreenState extends State<HomeScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+    _forYouKey = null; // reload recommendations too
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _loadForYou(PreferencesStore prefs) async {
+    if (!prefs.hasInterests) {
+      if (_forYou.isNotEmpty) setState(() => _forYou = const []);
+      return;
+    }
+    try {
+      final items = await _service.recommended(categories: prefs.categories, districts: prefs.districts);
+      if (mounted) setState(() => _forYou = items);
+    } catch (_) {
+      // Recommendations are a nice-to-have; the feed still shows.
+    }
   }
 
   Future<void> _loadMore() async {
@@ -103,6 +123,12 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final prefs = context.watch<PreferencesStore>();
+    if (prefs.interestsKey != _forYouKey) {
+      _forYouKey = prefs.interestsKey;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadForYou(prefs));
+    }
+    final showSellBanner = prefs.intent == UserIntent.sell && !prefs.sellBannerDismissed;
     return Scaffold(
       body: SafeArea(
         child: RefreshIndicator(
@@ -116,7 +142,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   height: 46,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
                     children: [
                       _CategoryChip(
                         icon: Icons.map_outlined,
@@ -128,7 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       for (final c in ListingCategories.all)
                         _CategoryChip(
-                          icon: _categoryIcon(c),
+                          icon: categoryIcon(c),
                           label: c,
                           onTap: () => _openSearch(ListingFilter(category: c)),
                         ),
@@ -146,20 +172,29 @@ class _HomeScreenState extends State<HomeScreen> {
               else if (_error != null && _latest.isEmpty)
                 SliverFillRemaining(child: ErrorState(onRetry: _refresh))
               else ...[
-                if (_featured.isNotEmpty) ...[
-                  const SliverToBoxAdapter(child: SectionHeader('Featured')),
+                if (showSellBanner)
                   SliverToBoxAdapter(
-                    child: SizedBox(
-                      height: 282,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: _featured.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 12),
-                        itemBuilder: (_, i) => ListingCard(listing: _featured[i], width: 280),
+                    child: _SellBanner(
+                      onSell: () => openSellFlow(context),
+                      onDismiss: prefs.dismissSellBanner,
+                    ),
+                  ),
+                if (_forYou.isNotEmpty) ...[
+                  SliverToBoxAdapter(
+                    child: SectionHeader(
+                      'Picked for you',
+                      actionLabel: 'Edit',
+                      onAction: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const PreferencesScreen()),
                       ),
                     ),
                   ),
+                  SliverToBoxAdapter(child: ListingCarousel(listings: _forYou)),
+                ],
+                if (_featured.isNotEmpty) ...[
+                  const SliverToBoxAdapter(child: SectionHeader('Featured')),
+                  SliverToBoxAdapter(child: ListingCarousel(listings: _featured)),
                 ],
                 SliverToBoxAdapter(
                   child: SectionHeader(
@@ -173,20 +208,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: EmptyState(
                       icon: Icons.landscape_outlined,
                       title: 'No listings yet',
-                      message: 'Be the first to list land on EasyIdama.',
+                      message: 'Be the first to list land on Easy Idama.',
                       action: FilledButton.icon(
-                        onPressed: () async {
-                          final ok = await requireAccount(
-                            context,
-                            reason: 'Sign in to list your property.',
-                            verified: true,
-                          );
-                          if (!ok || !context.mounted) return;
-                          await Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => const ListingFormScreen()),
-                          );
-                        },
+                        onPressed: () => openSellFlow(context),
                         icon: const Icon(Icons.add_rounded),
                         label: const Text('List your property'),
                       ),
@@ -194,7 +218,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   )
                 else
                   SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
                     sliver: SliverList.separated(
                       itemCount: _latest.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 14),
@@ -223,13 +247,61 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+}
 
-  static IconData _categoryIcon(String c) => switch (c) {
-        ListingCategories.land => Icons.landscape_outlined,
-        ListingCategories.house => Icons.house_outlined,
-        ListingCategories.apartment => Icons.apartment_rounded,
-        _ => Icons.storefront_outlined,
-      };
+class _SellBanner extends StatelessWidget {
+  const _SellBanner({required this.onSell, required this.onDismiss});
+
+  final VoidCallback onSell;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.page, AppSpacing.lg, AppSpacing.page, 0),
+      child: Card(
+        margin: EdgeInsets.zero,
+        color: scheme.primary,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 6, 16),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Ready to sell?',
+                      style: theme.textTheme.titleMedium?.copyWith(color: scheme.onPrimary, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'List your property free. Our team reviews it and it goes live, usually within a day.',
+                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onPrimary.withValues(alpha: 0.9)),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.tonalIcon(
+                      style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+                      onPressed: onSell,
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('List your property'),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Hide',
+                onPressed: onDismiss,
+                icon: Icon(Icons.close_rounded, color: scheme.onPrimary),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Header extends StatelessWidget {
@@ -254,7 +326,7 @@ class _Header extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      name == null ? 'Welcome to EasyIdama' : 'Hi, $name 👋',
+                      name == null ? 'Welcome to Easy Idama' : 'Hi, $name 👋',
                       style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 2),
@@ -286,15 +358,15 @@ class _Header extends StatelessWidget {
           const SizedBox(height: 16),
           Material(
             color: theme.inputDecorationTheme.fillColor,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
             child: InkWell(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(AppRadius.lg),
               onTap: onSearch,
               child: Container(
                 height: 54,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
                   border: Border.all(color: theme.colorScheme.outlineVariant),
                 ),
                 child: Row(

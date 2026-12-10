@@ -18,7 +18,7 @@ class LocationService {
       throw const UserMessage('Location permission was denied.');
     }
     if (permission == LocationPermission.deniedForever) {
-      throw const UserMessage('Location is blocked for EasyIdama. Enable it in your phone settings.');
+      throw const UserMessage('Location is blocked for Easy Idama. Enable it in your phone settings.');
     }
     final position = await Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(

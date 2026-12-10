@@ -33,7 +33,8 @@ class Fmt {
   /// "20 perches", "1.5 acres"
   static String size(double? value, SizeUnit unit) {
     if (value == null || value <= 0) return '';
-    final number = value == value.roundToDouble() ? value.toInt().toString() : value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
+    // Thousands separators, up to two decimals: 1,150 / 1.5 / 0.25.
+    final number = (NumberFormat.decimalPattern('en_US')..maximumFractionDigits = 2).format(value);
     final one = value == 1;
     final label = switch (unit) {
       SizeUnit.perches => one ? 'perch' : 'perches',

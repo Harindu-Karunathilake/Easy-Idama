@@ -13,7 +13,9 @@ import 'badges.dart';
 void openListing(BuildContext context, Listing listing) {
   Navigator.push(
     context,
-    MaterialPageRoute(builder: (_) => ListingDetailScreen(listingId: listing.id, initial: listing)),
+    MaterialPageRoute(
+      builder: (_) => ListingDetailScreen(listingId: listing.id, initial: listing),
+    ),
   );
 }
 
@@ -28,7 +30,7 @@ class FavoriteButton extends StatelessWidget {
     final saved = context.select<FavoritesStore, bool>((f) => f.contains(listingId));
     final icon = Icon(
       saved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-      color: saved ? Colors.redAccent : (onImage ? Colors.white : null),
+      color: saved ? AppColors.favorite : (onImage ? Colors.white : null),
       size: 22,
     );
     Future<void> toggle() async {
@@ -38,11 +40,7 @@ class FavoriteButton extends StatelessWidget {
     }
 
     if (!onImage) {
-      return IconButton(
-        tooltip: saved ? 'Remove from favourites' : 'Save',
-        onPressed: toggle,
-        icon: icon,
-      );
+      return IconButton(tooltip: saved ? 'Remove from favourites' : 'Save', onPressed: toggle, icon: icon);
     }
     return Material(
       color: Colors.black.withValues(alpha: 0.35),
@@ -84,8 +82,7 @@ class ListingCard extends StatelessWidget {
                     Hero(tag: 'listing-${listing.id}', child: AppImage(listing.coverImage)),
                     Positioned(left: 10, top: 10, child: CategoryTag(listing.category)),
                     Positioned(right: 8, top: 8, child: FavoriteButton(listingId: listing.id)),
-                    if (listing.isVerified)
-                      const Positioned(left: 10, bottom: 10, child: VerifiedBadge()),
+                    if (listing.isVerified) const Positioned(left: 10, bottom: 10, child: VerifiedBadge()),
                     if (listing.status == ListingStatus.sold)
                       Positioned(
                         right: 10,
@@ -103,7 +100,7 @@ class ListingCard extends StatelessWidget {
                     Text(
                       Fmt.price(listing.price, currency: listing.currency),
                       style: theme.textTheme.titleMedium?.copyWith(
-                        color: AppColors.price,
+                        color: AppColors.priceOf(context),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -124,9 +121,7 @@ class ListingCard extends StatelessWidget {
                             listing.place.isEmpty ? 'Sri Lanka' : listing.place,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
+                            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                           ),
                         ),
                         if (size.isNotEmpty) ...[
@@ -135,9 +130,7 @@ class ListingCard extends StatelessWidget {
                           const SizedBox(width: 3),
                           Text(
                             size,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
+                            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                           ),
                         ],
                       ],
@@ -182,12 +175,7 @@ class ListingTile extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              AppImage(
-                listing.coverImage,
-                width: 104,
-                height: 92,
-                borderRadius: BorderRadius.circular(12),
-              ),
+              AppImage(listing.coverImage, width: 104, height: 92, borderRadius: BorderRadius.circular(AppRadius.md)),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -199,7 +187,7 @@ class ListingTile extends StatelessWidget {
                           child: Text(
                             Fmt.price(listing.price, currency: listing.currency),
                             style: theme.textTheme.titleSmall?.copyWith(
-                              color: AppColors.price,
+                              color: AppColors.priceOf(context),
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -215,8 +203,11 @@ class ListingTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      [listing.category, if (size.isNotEmpty) size, if (listing.place.isNotEmpty) listing.place]
-                          .join(' · '),
+                      [
+                        listing.category,
+                        if (size.isNotEmpty) size,
+                        if (listing.place.isNotEmpty) listing.place,
+                      ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
@@ -232,6 +223,29 @@ class ListingTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Horizontal row of [ListingCard]s (featured, recommendations, similar).
+class ListingCarousel extends StatelessWidget {
+  const ListingCarousel({super.key, required this.listings});
+
+  final List<Listing> listings;
+
+  @override
+  Widget build(BuildContext context) {
+    // Card: 16:10 photo on a 272 px card plus three text lines.
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    return SizedBox(
+      height: 272 * 10 / 16 + 104 * textScale,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+        itemCount: listings.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (_, i) => ListingCard(listing: listings[i], width: 272),
       ),
     );
   }

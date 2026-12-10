@@ -8,9 +8,9 @@ import '../../state/session.dart';
 import '../../widgets/badges.dart';
 import '../../widgets/common.dart';
 import '../../widgets/listing_card.dart';
-import '../auth/auth_guard.dart';
 import '../sell/listing_form_screen.dart';
 import '../verification/verification_screen.dart';
+import '../../core/theme.dart';
 
 class MyListingsScreen extends StatefulWidget {
   const MyListingsScreen({super.key});
@@ -23,11 +23,7 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
   final _service = ListingService();
   late final Stream<List<Listing>> _stream = _service.watchMine(context.read<Session>().uid!);
 
-  Future<void> _newListing() async {
-    if (!await requireAccount(context, verified: true)) return;
-    if (!mounted) return;
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => const ListingFormScreen()));
-  }
+  Future<void> _newListing() => openSellFlow(context);
 
   Future<void> _onAction(String action, Listing l) async {
     switch (action) {
@@ -84,7 +80,7 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
             );
           }
           return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
             itemCount: items.length,
             separatorBuilder: (_, _) => const SizedBox(height: 10),
             itemBuilder: (context, i) {
@@ -102,7 +98,7 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
                       children: [
                         StatusChip(l.status),
                         if (l.verificationStatus == VerificationStatus.pendingReview)
-                          const Pill(label: 'Verification in progress', color: Colors.orange),
+                          const Pill(label: 'Verification in progress', color: AppColors.warning),
                       ],
                     ),
                     if (l.status == ListingStatus.rejected && (l.rejectionReason ?? '').isNotEmpty)

@@ -138,9 +138,12 @@ service cloud.firestore {
 
     // ---------- chat ----------
     match /chats/{chatId} {
-      // The id names both participants, so this also works for a thread that
-      // doesn't exist yet (opening a chat before the first message).
-      allow read: if signedIn() && request.auth.uid in chatId.split('_');
+      // Single reads: the id names both participants, so this also works for a
+      // thread that doesn't exist yet (opening a chat before the first message).
+      allow get: if signedIn() && request.auth.uid in chatId.split('_');
+      // Queries can't be checked against each document id, only against the
+      // query itself: the chat list filters on participants array-contains uid.
+      allow list: if signedIn() && request.auth.uid in resource.data.participants;
 
       // chatId is "<smallerUid>_<largerUid>" so there is one thread per pair.
       allow create: if verifiedUser()

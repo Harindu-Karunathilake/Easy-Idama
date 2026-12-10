@@ -141,7 +141,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Verified listings only'),
-                    subtitle: const Text('Deeds checked by the EasyIdama team'),
+                    subtitle: const Text('Deeds checked by the Easy Idama team'),
                     value: _f.verifiedOnly,
                     onChanged: (v) => setState(() => _f = _f.copyWith(verifiedOnly: v)),
                   ),

@@ -87,6 +87,27 @@ class ListingService {
     return filter.apply(snap.docs.map(Listing.fromDoc));
   }
 
+  /// Recent live listings matching the user's onboarding interests. A single
+  /// type or district is filtered by Firestore; several are filtered here
+  /// (whereIn on two fields would need extra indexes).
+  Future<List<Listing>> recommended({
+    required Set<String> categories,
+    required Set<String> districts,
+    int limit = 10,
+  }) async {
+    Query<Map<String, dynamic>> q = _live;
+    if (categories.length == 1) q = q.where('category', isEqualTo: categories.first);
+    if (districts.length == 1) q = q.where('district', isEqualTo: districts.first);
+    final snap = await q.orderBy('createdAt', descending: true).limit(100).get();
+    return snap.docs
+        .map(Listing.fromDoc)
+        .where((l) =>
+            (categories.isEmpty || categories.contains(l.category)) &&
+            (districts.isEmpty || districts.contains(l.district)))
+        .take(limit)
+        .toList();
+  }
+
   Future<List<Listing>> fetchWithLocation() async {
     final snap = await _live
         .orderBy('createdAt', descending: true)

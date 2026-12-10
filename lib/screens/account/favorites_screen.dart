@@ -58,7 +58,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                       message: 'They may have been sold or removed.',
                     )
                   : ListView.separated(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                       itemCount: items.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 10),
                       itemBuilder: (_, i) => ListingTile(listing: items[i]),
