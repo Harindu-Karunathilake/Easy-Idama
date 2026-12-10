@@ -1,0 +1,61 @@
+rules_version = '2';
+
+// EasyIdama Cloud Storage rules.
+// Layout:
+//   listings/{uid}/{listingId}/{file}   listing photos (public)
+//   private/{uid}/{listingId}/{file}    deeds and survey plans (owner + admins)
+//   avatars/{uid}/{file}                profile photos (public)
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && firestore.get(/databases/(default)/documents/Users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isImage(maxMb) {
+      return request.resource.size < maxMb * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    function isDocument(maxMb) {
+      return request.resource.size < maxMb * 1024 * 1024
+        && (request.resource.contentType == 'application/pdf'
+            || request.resource.contentType.matches('image/.*'));
+    }
+
+    match /listings/{uid}/{listingId}/{fileName} {
+      allow read: if true;
+      allow create, update: if signedIn() && request.auth.uid == uid && isImage(10);
+      allow delete: if (signedIn() && request.auth.uid == uid) || isAdmin();
+    }
+
+    match /private/{uid}/{listingId}/{fileName} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create, update: if signedIn() && request.auth.uid == uid && isDocument(20);
+      allow delete: if (signedIn() && request.auth.uid == uid) || isAdmin();
+    }
+
+    match /avatars/{uid}/{fileName} {
+      allow read: if true;
+      allow create, update: if signedIn() && request.auth.uid == uid && isImage(5);
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Legacy paths from the university build: images stay readable, nothing new
+    // can be written, and the old public deed folder is closed.
+    match /listings/{fileName} {
+      allow read: if true;
+    }
+    match /profile_pictures/{fileName} {
+      allow read: if true;
+    }
+    match /documents/{fileName} {
+      allow read: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,203 @@
+rules_version = '2';
+
+// EasyIdama Firestore security rules.
+// Anything not explicitly allowed here is denied. Server code (Cloud Functions,
+// Admin SDK) bypasses these rules, so privileged changes such as roles, account
+// status, payment results and verification badges only happen server-side.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // Email must be verified before a user can post listings or send messages.
+    function verifiedUser() {
+      return signedIn() && request.auth.token.email_verified == true;
+    }
+
+    function me() {
+      return get(/databases/$(database)/documents/Users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/Users/$(request.auth.uid))
+        && me().role == 'admin'
+        && me().get('status', 'active') != 'suspended';
+    }
+
+    function changedOnly(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    function unchanged(key) {
+      return request.resource.data.get(key, null) == resource.data.get(key, null);
+    }
+
+    function validListing(d) {
+      return d.name is string && d.name.size() >= 3 && d.name.size() <= 120
+        && d.description is string && d.description.size() <= 5000
+        && (d.price is int || d.price is float) && d.price >= 0
+        && d.category in ['Land', 'House', 'Apartment', 'Commercial']
+        && d.district is string && d.district.size() <= 60
+        && d.location is string && d.location.size() <= 200
+        && d.imageUrls is list && d.imageUrls.size() >= 1 && d.imageUrls.size() <= 10
+        && d.features is list && d.features.size() <= 30;
+    }
+
+    // ---------- public app config (verification fee etc.) ----------
+    match /config/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ---------- users (private: only the owner and admins) ----------
+    match /Users/{uid} {
+      allow read: if isSelf(uid) || isAdmin();
+      allow create: if isSelf(uid)
+        && request.resource.data.role == 'user'
+        && request.resource.data.status == 'active';
+      // Role and status can only be changed by admin Cloud Functions.
+      allow update: if isSelf(uid)
+        && changedOnly(['name', 'phone', 'profileImageUrl', 'fcmTokens',
+                        'updatedAt', 'notificationsEnabled', 'lastSeenAt']);
+      allow delete: if false;
+
+      match /favorites/{listingId} {
+        allow read, write: if isSelf(uid);
+      }
+
+      match /blocked/{otherUid} {
+        allow read, write: if isSelf(uid);
+      }
+
+      match /savedSearches/{searchId} {
+        allow read, write: if isSelf(uid);
+      }
+
+      // Written by Cloud Functions only; the user can mark read or delete.
+      match /notifications/{notificationId} {
+        allow read, delete: if isSelf(uid);
+        allow update: if isSelf(uid) && changedOnly(['read']);
+        allow create: if false;
+      }
+    }
+
+    // ---------- listings ----------
+    match /Listings/{listingId} {
+      // Public: approved or sold. Owners and admins see everything.
+      allow read: if resource.data.status == 'approved'
+        || resource.data.status == 'sold'
+        || (signedIn() && resource.data.userId == request.auth.uid)
+        || isAdmin();
+
+      allow create: if verifiedUser()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.verificationStatus == 'none'
+        && request.resource.data.verified == false
+        && request.resource.data.featured == false
+        && validListing(request.resource.data);
+
+      // Owners can edit (which sends the listing back to review) or mark an
+      // approved listing as sold. They can never approve, verify or feature.
+      allow update: if isAdmin()
+        || (signedIn()
+            && resource.data.userId == request.auth.uid
+            && unchanged('userId')
+            && unchanged('verified')
+            && unchanged('verificationStatus')
+            && unchanged('featured')
+            && unchanged('createdAt')
+            && validListing(request.resource.data)
+            && (request.resource.data.status == 'pending'
+                || (resource.data.status == 'approved'
+                    && request.resource.data.status == 'sold'
+                    && changedOnly(['status', 'updatedAt', 'soldAt']))));
+
+      allow delete: if (signedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+
+      // Deed / plan storage paths. Never public.
+      match /private/{docId} {
+        allow read: if isAdmin()
+          || (signedIn() && get(/databases/$(database)/documents/Listings/$(listingId)).data.userId == request.auth.uid);
+        // Locked while a verification is under review or after it is granted.
+        allow create, update: if signedIn()
+          && getAfter(/databases/$(database)/documents/Listings/$(listingId)).data.userId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/Listings/$(listingId)).data.verificationStatus in ['none', 'rejected'];
+        allow delete: if isAdmin()
+          || (signedIn() && get(/databases/$(database)/documents/Listings/$(listingId)).data.userId == request.auth.uid);
+      }
+    }
+
+    // ---------- chat ----------
+    match /chats/{chatId} {
+      // The id names both participants, so this also works for a thread that
+      // doesn't exist yet (opening a chat before the first message).
+      allow read: if signedIn() && request.auth.uid in chatId.split('_');
+
+      // chatId is "<smallerUid>_<largerUid>" so there is one thread per pair.
+      allow create: if verifiedUser()
+        && request.resource.data.participants is list
+        && request.resource.data.participants.size() == 2
+        && request.auth.uid in request.resource.data.participants
+        && request.resource.data.participants[0] < request.resource.data.participants[1]
+        && chatId == request.resource.data.participants[0] + '_' + request.resource.data.participants[1];
+
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.participants
+        && unchanged('participants');
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        function chatAfter() {
+          return getAfter(/databases/$(database)/documents/chats/$(chatId)).data;
+        }
+
+        allow read: if signedIn() && request.auth.uid in chatId.split('_');
+
+        allow create: if verifiedUser()
+          && request.resource.data.senderId == request.auth.uid
+          && request.auth.uid in chatAfter().participants
+          && request.resource.data.receiverId in chatAfter().participants
+          && request.resource.data.receiverId != request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000
+          && !exists(/databases/$(database)/documents/Users/$(request.resource.data.receiverId)/blocked/$(request.auth.uid));
+
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------- reports (listings and users) ----------
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.reason.size() <= 1000;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // ---------- payments (written only by Cloud Functions) ----------
+    match /payments/{orderId} {
+      allow read: if (signedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow write: if false;
+    }
+
+    // Legacy collection from the university build: admin read-only.
+    match /verifications/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+  }
+}
