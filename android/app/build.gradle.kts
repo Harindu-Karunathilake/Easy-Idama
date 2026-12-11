@@ -52,6 +52,14 @@ android {
         }
     }
 
+    lint {
+        // Release builds run "lint vital" on every plugin as well. Lint itself
+        // crashes on file_selector_android (NoSuchMethodError in JavaDocParser),
+        // which failed the v1.0.0 release build, so skip it; CI and the release
+        // workflow run `flutter analyze` and the tests instead.
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             // Falls back to debug signing only when key.properties is missing,
