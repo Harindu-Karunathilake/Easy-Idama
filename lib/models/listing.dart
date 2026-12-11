@@ -9,18 +9,18 @@ enum ListingStatus {
   sold;
 
   static ListingStatus parse(Object? raw) => switch (raw) {
-        'approved' => ListingStatus.approved,
-        'rejected' => ListingStatus.rejected,
-        'sold' => ListingStatus.sold,
-        _ => ListingStatus.pending,
-      };
+    'approved' => ListingStatus.approved,
+    'rejected' => ListingStatus.rejected,
+    'sold' => ListingStatus.sold,
+    _ => ListingStatus.pending,
+  };
 
   String get label => switch (this) {
-        ListingStatus.pending => 'In review',
-        ListingStatus.approved => 'Live',
-        ListingStatus.rejected => 'Needs changes',
-        ListingStatus.sold => 'Sold',
-      };
+    ListingStatus.pending => 'In review',
+    ListingStatus.approved => 'Live',
+    ListingStatus.rejected => 'Needs changes',
+    ListingStatus.sold => 'Sold',
+  };
 }
 
 enum VerificationStatus {
@@ -30,18 +30,18 @@ enum VerificationStatus {
   rejected;
 
   static VerificationStatus parse(Object? raw) => switch (raw) {
-        'pending_review' => VerificationStatus.pendingReview,
-        'verified' => VerificationStatus.verified,
-        'rejected' => VerificationStatus.rejected,
-        _ => VerificationStatus.none,
-      };
+    'pending_review' => VerificationStatus.pendingReview,
+    'verified' => VerificationStatus.verified,
+    'rejected' => VerificationStatus.rejected,
+    _ => VerificationStatus.none,
+  };
 
   String get key => switch (this) {
-        VerificationStatus.none => 'none',
-        VerificationStatus.pendingReview => 'pending_review',
-        VerificationStatus.verified => 'verified',
-        VerificationStatus.rejected => 'rejected',
-      };
+    VerificationStatus.none => 'none',
+    VerificationStatus.pendingReview => 'pending_review',
+    VerificationStatus.verified => 'verified',
+    VerificationStatus.rejected => 'rejected',
+  };
 }
 
 /// A property listing. Field names stay compatible with listings created by
@@ -72,6 +72,7 @@ class Listing {
     this.verificationStatus = VerificationStatus.none,
     this.verificationNote,
     this.featured = false,
+    this.boostedUntil,
     this.createdAt,
     this.updatedAt,
   });
@@ -100,12 +101,19 @@ class Listing {
   final VerificationStatus verificationStatus;
   final String? verificationNote;
   final bool featured;
+
+  /// Set when the seller paid to feature the listing (cleared when it ends).
+  final DateTime? boostedUntil;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
   bool get isVerified => verificationStatus == VerificationStatus.verified;
   bool get isLive => status == ListingStatus.approved;
   bool get hasLocation => lat != null && lng != null;
+  bool get isBoosted => boostedUntil != null && boostedUntil!.isAfter(DateTime.now());
+
+  /// Size in perches, or null for square-foot sizes and missing sizes.
+  double? get perches => size == null || size! <= 0 ? null : sizeUnit.toPerches(size!);
   String? get coverImage => imageUrls.isEmpty ? null : imageUrls.first;
 
   /// "Kandy · Peradeniya Road" style line for cards.
@@ -118,8 +126,7 @@ class Listing {
   }
 
   /// Lower-cased text used for keyword search.
-  String get searchText =>
-      '$title $description $location $district $category ${features.join(' ')}'.toLowerCase();
+  String get searchText => '$title $description $location $district $category ${features.join(' ')}'.toLowerCase();
 
   factory Listing.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) =>
       Listing.fromMap(doc.id, doc.data() ?? const {});
@@ -145,14 +152,13 @@ class Listing {
       ownerId: _string(d['userId']),
       ownerName: _string(d['ownerName']),
       ownerPhotoUrl: d['ownerPhotoUrl'] as String?,
-      contactPhone: (d['contactPhone'] as String?)?.trim().isEmpty ?? true
-          ? null
-          : d['contactPhone'] as String,
+      contactPhone: (d['contactPhone'] as String?)?.trim().isEmpty ?? true ? null : d['contactPhone'] as String,
       status: ListingStatus.parse(d['status']),
       rejectionReason: d['rejectionReason'] as String?,
       verificationStatus: VerificationStatus.parse(d['verificationStatus']),
       verificationNote: d['verificationNote'] as String?,
       featured: d['featured'] == true,
+      boostedUntil: _toDate(d['boostedUntil']),
       createdAt: _toDate(d['createdAt']),
       updatedAt: _toDate(d['updatedAt']),
     );
@@ -161,23 +167,23 @@ class Listing {
   /// Seller-editable fields. Status and verification fields are set by the
   /// service (create/edit) or by admins, never from here.
   Map<String, dynamic> toEditableMap() => {
-        'name': title.trim(),
-        'description': description.trim(),
-        'category': category,
-        'price': price,
-        'currency': currency,
-        'priceNegotiable': negotiable,
-        'landSize': size,
-        'landSizeUnit': sizeUnit.key,
-        'district': district,
-        'location': location.trim(),
-        'geo': hasLocation ? GeoPoint(lat!, lng!) : null,
-        'imageUrls': imageUrls,
-        'features': features,
-        'ownerName': ownerName,
-        'ownerPhotoUrl': ownerPhotoUrl,
-        'contactPhone': contactPhone,
-      };
+    'name': title.trim(),
+    'description': description.trim(),
+    'category': category,
+    'price': price,
+    'currency': currency,
+    'priceNegotiable': negotiable,
+    'landSize': size,
+    'landSizeUnit': sizeUnit.key,
+    'district': district,
+    'location': location.trim(),
+    'geo': hasLocation ? GeoPoint(lat!, lng!) : null,
+    'imageUrls': imageUrls,
+    'features': features,
+    'ownerName': ownerName,
+    'ownerPhotoUrl': ownerPhotoUrl,
+    'contactPhone': contactPhone,
+  };
 
   Listing copyWith({
     String? title,
@@ -222,6 +228,7 @@ class Listing {
       verificationStatus: verificationStatus,
       verificationNote: verificationNote,
       featured: featured,
+      boostedUntil: boostedUntil,
       createdAt: createdAt,
       updatedAt: updatedAt,
     );

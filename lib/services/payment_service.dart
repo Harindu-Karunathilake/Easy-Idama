@@ -8,6 +8,16 @@ import '../config/app_config.dart';
 
 enum PaymentResult { completed, dismissed, failed }
 
+/// Feature a live listing for [days] (paid through PayHere).
+class BoostPlan {
+  const BoostPlan(this.days, this.priceLkr);
+  final int days;
+  final int priceLkr;
+
+  /// Must match DEFAULT_BOOST_PLANS in functions/src/growth.js.
+  static const defaults = [BoostPlan(7, 1500), BoostPlan(30, 4500)];
+}
+
 class PaymentOutcome {
   const PaymentOutcome(this.result, [this.message]);
   final PaymentResult result;
@@ -19,8 +29,8 @@ class PaymentOutcome {
 /// marks a payment as paid, so nothing here can be faked from the phone.
 class PaymentService {
   PaymentService({FirebaseFunctions? functions, FirebaseFirestore? db})
-      : _functions = functions ?? FirebaseFunctions.instanceFor(region: AppConfig.functionsRegion),
-        _db = db ?? FirebaseFirestore.instance;
+    : _functions = functions ?? FirebaseFunctions.instanceFor(region: AppConfig.functionsRegion),
+      _db = db ?? FirebaseFirestore.instance;
 
   final FirebaseFunctions _functions;
   final FirebaseFirestore _db;
@@ -35,10 +45,32 @@ class PaymentService {
     return AppConfig.defaultVerificationFeeLkr;
   }
 
-  Future<PaymentOutcome> payForVerification(String listingId) async {
-    final result = await _functions
-        .httpsCallable('createVerificationPayment')
-        .call<Map<String, dynamic>>({'listingId': listingId});
+  /// Boost options from config/public.boostPlans ({"7": 1500, "30": 4500}).
+  /// The server always charges its own price for the chosen number of days.
+  Future<List<BoostPlan>> boostPlans() async {
+    try {
+      final snap = await _db.collection('config').doc('public').get();
+      final raw = snap.data()?['boostPlans'];
+      if (raw is Map) {
+        final plans = <BoostPlan>[];
+        raw.forEach((k, v) {
+          final days = int.tryParse('$k');
+          if (days != null && days > 0 && v is num && v > 0) plans.add(BoostPlan(days, v.round()));
+        });
+        if (plans.isNotEmpty) return plans..sort((a, b) => a.days.compareTo(b.days));
+      }
+    } catch (_) {}
+    return BoostPlan.defaults;
+  }
+
+  Future<PaymentOutcome> payForVerification(String listingId) =>
+      _checkout('createVerificationPayment', {'listingId': listingId});
+
+  Future<PaymentOutcome> payForBoost(String listingId, int days) =>
+      _checkout('createBoostPayment', {'listingId': listingId, 'days': days});
+
+  Future<PaymentOutcome> _checkout(String function, Map<String, dynamic> args) async {
+    final result = await _functions.httpsCallable(function).call<Map<String, dynamic>>(args);
     final payment = Map<String, dynamic>.from(result.data);
 
     final completer = Completer<PaymentOutcome>();

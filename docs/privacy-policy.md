@@ -12,9 +12,11 @@ choices you have.
 
 ## What we collect
 
-**Account details.** Your name, email address and password (stored securely by
-Google Firebase Authentication; we never see your password). Optionally, a
-phone number and profile photo.
+**Account details.** Your name and either an email address and password, or a
+mobile number if you sign in with an SMS code (handled by Google Firebase
+Authentication; we never see your password or the code). Optionally, a phone
+number, profile photo, a short "about you" text and, for property agents, an
+agency name.
 
 **Listings.** What you publish: photos, title, description, price, size,
 district, town, an optional map location and an optional contact phone number.
@@ -25,32 +27,53 @@ privately. Only you and our review team can open it. We use it to review your
 listing and, if you request it, to award the Verified badge.
 
 **Messages.** Chats with other users, including viewing requests, are stored
-so both of you can see them.
+so both of you can see them. We also record how long sellers take to reply, to
+show a typical reply time on their profile.
+
+**Reviews.** If you rate a seller, your rating, review text, name and profile
+photo are public on that seller's profile.
+
+**Saved searches.** The filters you save, so we can tell you about new
+matching listings.
+
+**Listing activity.** We count how many times each listing is viewed and
+saved and how many people message the seller. Sellers see these totals, never
+who viewed or saved.
 
 **Location.** Only when you tap "my location" on the map or when pinning a
 property. We don't track your location in the background.
 
-**Payments.** Verification fees are processed by PayHere. We receive the
+**Payments.** Verification and listing boost fees are processed by PayHere. We receive the
 payment status and amount, never your card or account details.
 
 **Device and usage data.** A push notification token for each device you sign
-in on, the app version, and security signals from Firebase App Check.
+in on, the app version, and security signals from Firebase App Check. Your
+language choice, compare list and buyer checklist ticks are kept only on your
+phone.
 
 ## How we use it
 
 - To run the marketplace: show listings, connect buyers and sellers, deliver
   messages and notifications
 - To keep it safe: review listings, investigate reports, prevent fraud and abuse
-- To process verification payments and award the Verified badge
-- To tell you about your listings, messages and important account changes
+- To process verification and boost payments, award the Verified badge and
+  feature boosted listings
+- To tell you about your listings, messages and important account changes,
+  new listings matching your saved searches, and price drops on listings you
+  saved
+- To show sellers how their listings are doing, and buyers a seller's rating
+  and reply time
 - To keep the app working and up to date
 
 We do not sell your personal data and we do not show third-party advertising.
 
 ## Who we share it with
 
-- **Other users:** your name, profile photo and published listings; your phone
-  number only if you add it to a listing
+- **Other users:** your public profile (name, profile photo, join date, about
+  text, agent details, rating and typical reply time), your published listings
+  and reviews you write; your phone number only if you add it to a listing
+- **Lawyers and surveyors** in our directory get nothing from us; you contact
+  them yourself
 - **Service providers:** Google Firebase (hosting, database, storage,
   authentication, notifications; data may be stored outside Sri Lanka),
   PayHere (payments), OpenStreetMap tile servers (map images; they see your IP
@@ -60,15 +83,17 @@ We do not sell your personal data and we do not show third-party advertising.
 ## How long we keep it
 
 Your data is kept while your account is open. When you delete your account
-(Account > Settings > Delete account) we delete your profile, listings,
-photos, documents, saved listings and notifications. Your past messages stay
+(Account > Settings > Delete account) we delete your profile and public
+profile, listings and their statistics, photos, documents, saved listings,
+saved searches, reviews you wrote and notifications. Your past messages stay
 visible to the people you talked to, marked as from a deleted user. Payment
 records are kept as long as the law requires for accounting.
 
 ## Your rights
 
 You can view and correct your profile in the app, delete your listings or your
-whole account at any time, and turn off push notifications in Settings. To ask
+whole account at any time, turn off alerts for any saved search, delete
+reviews you wrote, and turn off push notifications in Settings. To ask
 for a copy of your data or raise a concern, email [support@easyidama.lk].
 
 ## Children

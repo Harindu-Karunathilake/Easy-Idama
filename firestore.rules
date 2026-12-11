@@ -16,9 +16,16 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
-    // Email must be verified before a user can post listings or send messages.
+    // Email must be verified (or the account signed in with a phone number,
+    // which Firebase verified by SMS) before posting listings or messaging.
     function verifiedUser() {
-      return signedIn() && request.auth.token.email_verified == true;
+      return signedIn()
+        && (request.auth.token.email_verified == true
+            || request.auth.token.get('phone_number', null) != null);
+    }
+
+    function optionalString(d, key, max) {
+      return !(key in d) || d[key] == null || (d[key] is string && d[key].size() <= max);
     }
 
     function me() {
@@ -64,21 +71,36 @@ service cloud.firestore {
         && request.resource.data.role == 'user'
         && request.resource.data.status == 'active';
       // Role and status can only be changed by admin Cloud Functions.
+      // Agent fields are copied to PublicProfiles by the onUserWritten function.
       allow update: if isSelf(uid)
         && changedOnly(['name', 'phone', 'profileImageUrl', 'fcmTokens',
-                        'updatedAt', 'notificationsEnabled', 'lastSeenAt']);
+                        'updatedAt', 'notificationsEnabled', 'lastSeenAt',
+                        'isAgent', 'agencyName', 'bio'])
+        && (!('isAgent' in request.resource.data) || request.resource.data.isAgent is bool)
+        && optionalString(request.resource.data, 'agencyName', 80)
+        && optionalString(request.resource.data, 'bio', 500);
       allow delete: if false;
 
+      // listingId lets price-drop alerts find everyone who saved a listing.
       match /favorites/{listingId} {
-        allow read, write: if isSelf(uid);
+        allow read, delete: if isSelf(uid);
+        allow create, update: if isSelf(uid)
+          && (!('listingId' in request.resource.data) || request.resource.data.listingId == listingId);
       }
 
       match /blocked/{otherUid} {
         allow read, write: if isSelf(uid);
       }
 
+      // Saved searches; matched against new listings by Cloud Functions.
       match /savedSearches/{searchId} {
-        allow read, write: if isSelf(uid);
+        allow read, delete: if isSelf(uid);
+        allow create, update: if isSelf(uid)
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 80
+          && request.resource.data.alerts is bool
+          && request.resource.data.filter is map;
       }
 
       // Written by Cloud Functions only; the user can mark read or delete.
@@ -103,6 +125,7 @@ service cloud.firestore {
         && request.resource.data.verificationStatus == 'none'
         && request.resource.data.verified == false
         && request.resource.data.featured == false
+        && !('boostedUntil' in request.resource.data)
         && validListing(request.resource.data);
 
       // Owners can edit (which sends the listing back to review) or mark an
@@ -114,6 +137,7 @@ service cloud.firestore {
             && unchanged('verified')
             && unchanged('verificationStatus')
             && unchanged('featured')
+            && unchanged('boostedUntil')
             && unchanged('createdAt')
             && validListing(request.resource.data)
             && (request.resource.data.status == 'pending'
@@ -134,6 +158,59 @@ service cloud.firestore {
         allow delete: if isAdmin()
           || (signedIn() && get(/databases/$(database)/documents/Listings/$(listingId)).data.userId == request.auth.uid);
       }
+    }
+
+    // ---------- public seller profiles ----------
+    // Written by Cloud Functions only (copied from Users, plus rating and
+    // reply-time stats). Reviews can be left by anyone who has chatted with
+    // the seller; one review per person, which they can edit or delete.
+    match /PublicProfiles/{uid} {
+      allow read: if true;
+      allow write: if false;
+
+      match /reviews/{reviewerId} {
+        allow read: if true;
+        allow create, update: if verifiedUser()
+          && request.auth.uid == reviewerId
+          && reviewerId != uid
+          && (exists(/databases/$(database)/documents/chats/$(reviewerId + '_' + uid))
+              || exists(/databases/$(database)/documents/chats/$(uid + '_' + reviewerId)))
+          && request.resource.data.keys().hasOnly(['rating', 'text', 'reviewerId', 'reviewerName',
+                                                    'reviewerPhotoUrl', 'createdAt', 'updatedAt'])
+          && request.resource.data.reviewerId == reviewerId
+          && request.resource.data.rating is int
+          && request.resource.data.rating >= 1
+          && request.resource.data.rating <= 5
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 1000
+          && request.resource.data.reviewerName is string
+          && request.resource.data.reviewerName.size() <= 80;
+        allow delete: if isSelf(reviewerId) || isAdmin();
+      }
+    }
+
+    // ---------- listing stats (views, saves, enquiries) ----------
+    // Anyone may add one view at a time; saves and enquiries are counted by
+    // Cloud Functions. Only the listing owner and admins can read them.
+    match /listingStats/{listingId} {
+      allow read: if isAdmin()
+        || (signedIn() && get(/databases/$(database)/documents/Listings/$(listingId)).data.userId == request.auth.uid);
+      allow create: if exists(/databases/$(database)/documents/Listings/$(listingId))
+        && request.resource.data.keys().hasOnly(['views'])
+        && request.resource.data.views == 1;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views'])
+        && request.resource.data.views == resource.data.get('views', 0) + 1;
+      allow delete: if false;
+
+      match /enquirers/{uid} {
+        allow read, write: if false;
+      }
+    }
+
+    // ---------- lawyers, notaries and surveyors directory ----------
+    match /professionals/{id} {
+      allow read: if resource.data.active == true || isAdmin();
+      allow write: if isAdmin();
     }
 
     // ---------- chat ----------

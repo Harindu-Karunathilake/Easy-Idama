@@ -1,11 +1,19 @@
 import 'package:material_ui/material_ui.dart';
+
+import '../../l10n/l10n.dart';
+
 import 'package:provider/provider.dart';
 
 import '../../core/ui.dart';
+import '../../state/compare_store.dart';
 import '../../state/favorites_store.dart';
 import '../../state/session.dart';
 import '../../widgets/common.dart';
 import '../admin/admin_dashboard_screen.dart';
+import '../compare/compare_screen.dart';
+import '../profile/seller_profile_screen.dart';
+import '../professionals/professionals_screen.dart';
+import 'saved_searches_screen.dart';
 import '../auth/auth_guard.dart';
 import '../auth/verify_email_screen.dart';
 import 'edit_profile_screen.dart';
@@ -18,8 +26,7 @@ import 'settings_screen.dart';
 class AccountScreen extends StatelessWidget {
   const AccountScreen({super.key});
 
-  void _push(BuildContext context, Widget page) =>
-      Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+  void _push(BuildContext context, Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
 
   @override
   Widget build(BuildContext context) {
@@ -27,9 +34,10 @@ class AccountScreen extends StatelessWidget {
     final session = context.watch<Session>();
     final profile = session.profile;
     final favourites = context.select<FavoritesStore, int>((f) => f.ids.length);
+    final comparing = context.select<CompareStore, int>((c) => c.ids.length);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Account')),
+      appBar: AppBar(title: Text(context.l10n.navAccount)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         children: [
@@ -41,19 +49,15 @@ class AccountScreen extends StatelessWidget {
                   children: [
                     Icon(Icons.account_circle_outlined, size: 56, color: theme.colorScheme.primary),
                     const SizedBox(height: 12),
-                    Text('Sign in to Easy Idama', style: theme.textTheme.titleMedium),
+                    Text(context.l10n.signInTitle, style: theme.textTheme.titleMedium),
                     const SizedBox(height: 6),
-                    Text(
-                      'Save listings, chat with sellers and list your own property.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall,
-                    ),
+                    Text(context.l10n.signInPitch, textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
                     const SizedBox(height: 16),
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton(
                         onPressed: () => requireAccount(context),
-                        child: const Text('Sign in or create account'),
+                        child: Text(context.l10n.signInOrCreate),
                       ),
                     ),
                   ],
@@ -83,7 +87,9 @@ class AccountScreen extends StatelessWidget {
                               style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                             ),
                             Text(
-                              session.user?.email ?? '',
+                              (session.user?.email ?? '').isNotEmpty
+                                  ? session.user!.email!
+                                  : (session.user?.phoneNumber ?? ''),
                               style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                             ),
                             if (session.isAdmin)
@@ -103,7 +109,7 @@ class AccountScreen extends StatelessWidget {
                 ),
               ),
             ),
-            if (!session.emailVerified)
+            if (!session.canPost)
               Card(
                 color: theme.colorScheme.errorContainer,
                 child: ListTile(
@@ -118,62 +124,102 @@ class AccountScreen extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 8),
-            _Group(children: [
-              _Item(
-                icon: Icons.home_work_outlined,
-                title: 'My listings',
-                onTap: () => _push(context, const MyListingsScreen()),
-              ),
-              _Item(
-                icon: Icons.favorite_border_rounded,
-                title: 'Saved listings',
-                trailing: favourites > 0 ? Text('$favourites') : null,
-                onTap: () => _push(context, const FavoritesScreen()),
-              ),
-              _Item(
-                icon: Icons.notifications_none_rounded,
-                title: 'Notifications',
-                onTap: () => _push(context, const NotificationsScreen()),
-              ),
-            ]),
-            if (session.isAdmin)
-              _Group(children: [
+            _Group(
+              children: [
                 _Item(
-                  icon: Icons.admin_panel_settings_outlined,
-                  title: 'Admin dashboard',
-                  onTap: () => _push(context, const AdminDashboardScreen()),
+                  icon: Icons.home_work_outlined,
+                  title: context.l10n.myListings,
+                  onTap: () => _push(context, const MyListingsScreen()),
                 ),
-              ]),
-          ],
-          _Group(children: [
-            _Item(
-              icon: Icons.settings_outlined,
-              title: 'Settings',
-              onTap: () => _push(context, const SettingsScreen()),
-            ),
-            _Item(
-              icon: Icons.help_outline_rounded,
-              title: 'Help and buying guide',
-              onTap: () => _push(context, const HelpScreen()),
-            ),
-          ]),
-          if (session.isSignedIn)
-            _Group(children: [
-              _Item(
-                icon: Icons.logout_rounded,
-                title: 'Sign out',
-                color: theme.colorScheme.error,
-                onTap: () async {
-                  final ok = await confirm(
+                _Item(
+                  icon: Icons.favorite_border_rounded,
+                  title: context.l10n.savedListings,
+                  trailing: favourites > 0 ? Text('$favourites') : null,
+                  onTap: () => _push(context, const FavoritesScreen()),
+                ),
+                _Item(
+                  icon: Icons.manage_search_rounded,
+                  title: context.l10n.savedSearches,
+                  onTap: () => _push(context, const SavedSearchesScreen()),
+                ),
+                _Item(
+                  icon: Icons.notifications_none_rounded,
+                  title: context.l10n.notifications,
+                  onTap: () => _push(context, const NotificationsScreen()),
+                ),
+                _Item(
+                  icon: Icons.storefront_outlined,
+                  title: context.l10n.publicProfile,
+                  onTap: () => _push(
                     context,
-                    title: 'Sign out?',
-                    message: "You'll need to sign in again to chat or manage your listings.",
-                    confirmLabel: 'Sign out',
-                  );
-                  if (ok) await session.signOut();
-                },
+                    SellerProfileScreen(
+                      uid: session.uid!,
+                      fallbackName: profile?.name ?? '',
+                      fallbackPhotoUrl: profile?.photoUrl,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (session.isAdmin)
+              _Group(
+                children: [
+                  _Item(
+                    icon: Icons.admin_panel_settings_outlined,
+                    title: context.l10n.adminDashboard,
+                    onTap: () => _push(context, const AdminDashboardScreen()),
+                  ),
+                ],
               ),
-            ]),
+          ],
+          _Group(
+            children: [
+              _Item(
+                icon: Icons.compare_arrows_rounded,
+                title: context.l10n.compareListings,
+                trailing: comparing > 0 ? Text('$comparing') : null,
+                onTap: () => _push(context, const CompareScreen()),
+              ),
+              _Item(
+                icon: Icons.gavel_outlined,
+                title: context.l10n.lawyersSurveyors,
+                onTap: () => _push(context, const ProfessionalsScreen()),
+              ),
+            ],
+          ),
+          _Group(
+            children: [
+              _Item(
+                icon: Icons.settings_outlined,
+                title: context.l10n.settings,
+                onTap: () => _push(context, const SettingsScreen()),
+              ),
+              _Item(
+                icon: Icons.help_outline_rounded,
+                title: context.l10n.helpGuide,
+                onTap: () => _push(context, const HelpScreen()),
+              ),
+            ],
+          ),
+          if (session.isSignedIn)
+            _Group(
+              children: [
+                _Item(
+                  icon: Icons.logout_rounded,
+                  title: context.l10n.signOut,
+                  color: theme.colorScheme.error,
+                  onTap: () async {
+                    final ok = await confirm(
+                      context,
+                      title: 'Sign out?',
+                      message: "You'll need to sign in again to chat or manage your listings.",
+                      confirmLabel: 'Sign out',
+                    );
+                    if (ok) await session.signOut();
+                  },
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -191,10 +237,7 @@ class _Group extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const Divider(height: 1, indent: 56),
-            children[i],
-          ],
+          for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(height: 1, indent: 56), children[i]],
         ],
       ),
     );
@@ -217,10 +260,7 @@ class _Item extends StatelessWidget {
       title: Text(title, style: TextStyle(color: color)),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
-        children: [
-          ?trailing,
-          if (color == null) const Icon(Icons.chevron_right_rounded),
-        ],
+        children: [?trailing, if (color == null) const Icon(Icons.chevron_right_rounded)],
       ),
       onTap: onTap,
     );

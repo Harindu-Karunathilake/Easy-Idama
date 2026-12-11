@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../l10n/l10n.dart';
+
 import '../../core/errors.dart';
 import '../../core/validators.dart';
 import '../../state/session.dart';
 import 'forgot_password_screen.dart';
+import 'phone_sign_in_screen.dart';
 import 'sign_up_screen.dart';
 import '../../core/theme.dart';
 
@@ -81,6 +84,11 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
+  Future<void> _phoneSignIn() async {
+    final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const PhoneSignInScreen()));
+    if (ok == true && mounted) Navigator.pop(context, true);
+  }
+
   Future<void> _createAccount() async {
     final created = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const SignUpScreen()));
     if (created == true && mounted) Navigator.pop(context, true);
@@ -145,6 +153,12 @@ class _SignInScreenState extends State<SignInScreen> {
                     child: _busy
                         ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
                         : const Text('Sign in'),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _phoneSignIn,
+                    icon: const Icon(Icons.phone_iphone_rounded),
+                    label: Text(context.l10n.continueWithPhone),
                   ),
                   const SizedBox(height: 20),
                   Row(

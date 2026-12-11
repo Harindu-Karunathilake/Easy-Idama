@@ -3,8 +3,13 @@
 /**
  * EasyIdama Cloud Functions.
  *
- *  Payments      createVerificationPayment (callable), payhereNotify (HTTPS)
+ *  Payments      createVerificationPayment, createBoostPayment (callable),
+ *                payhereNotify (HTTPS), expireBoosts (hourly)
  *  Notifications onChatMessageCreated, onListingCreated, onListingUpdated
+ *                (incl. saved-search and price-drop alerts), onReportCreated
+ *  Profiles      onUserWritten (public seller profile), onReviewWritten (ratings)
+ *  Stats         onFavoriteWritten (saves); views come from the app, enquiries
+ *                from onChatMessageCreated
  *  Clean-up      onListingDeleted
  *  Accounts      deleteMyAccount, adminSetUserRole, adminSetUserStatus, adminDeleteUser
  *  Sharing       listingPage (HTTPS, behind Firebase Hosting at /l/<listingId>)
@@ -15,7 +20,7 @@
  */
 
 const {initializeApp} = require("firebase-admin/app");
-const {getFirestore, FieldValue} = require("firebase-admin/firestore");
+const {getFirestore, FieldValue, Timestamp} = require("firebase-admin/firestore");
 const {getAuth} = require("firebase-admin/auth");
 const {getStorage} = require("firebase-admin/storage");
 const {getMessaging} = require("firebase-admin/messaging");
@@ -25,11 +30,14 @@ const {
   onDocumentCreated,
   onDocumentUpdated,
   onDocumentDeleted,
+  onDocumentWritten,
 } = require("firebase-functions/v2/firestore");
+const {onSchedule} = require("firebase-functions/v2/scheduler");
 const {defineSecret, defineString, defineBoolean} = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const payhere = require("./src/payhere");
 const share = require("./src/share");
+const growth = require("./src/growth");
 
 initializeApp();
 const db = getFirestore();
@@ -88,6 +96,11 @@ function requireId(value, name) {
     throw new HttpsError("invalid-argument", `A valid ${name} is required.`);
   }
   return id;
+}
+
+/** Email-verified accounts and phone-number accounts may post and pay. */
+function isTrustedAccount(token) {
+  return Boolean(token && (token.email_verified === true || token.phone_number));
 }
 
 function truncate(text, max) {
@@ -173,6 +186,13 @@ async function deleteUserData(uid) {
   }
   await writer.close();
 
+  // Reviews this user wrote on other sellers (their own profile is removed by
+  // onUserWritten when the Users document goes).
+  const written = await db.collectionGroup("reviews").where("reviewerId", "==", uid).get();
+  const reviewWriter = db.bulkWriter();
+  for (const doc of written.docs) reviewWriter.delete(doc.ref);
+  await reviewWriter.close();
+
   await db.recursiveDelete(db.doc(`Users/${uid}`));
 
   try {
@@ -193,7 +213,7 @@ async function deleteUserData(uid) {
  */
 exports.createVerificationPayment = onCall(async (request) => {
   const uid = requireAuth(request);
-  if (request.auth.token.email_verified !== true) {
+  if (!isTrustedAccount(request.auth.token)) {
     throw new HttpsError("failed-precondition", "Please verify your email address first.");
   }
   const listingId = requireId(request.data && request.data.listingId, "listing");
@@ -251,6 +271,74 @@ exports.createVerificationPayment = onCall(async (request) => {
   };
 });
 
+async function getBoostPlans() {
+  const snap = await db.doc("config/public").get();
+  return growth.boostPlans(snap.get("boostPlans"));
+}
+
+/**
+ * Starts a payment to feature ("boost") a live listing on the home screen and
+ * at the top of search for 7 or 30 days. Prices come from config/public.
+ */
+exports.createBoostPayment = onCall(async (request) => {
+  const uid = requireAuth(request);
+  if (!isTrustedAccount(request.auth.token)) {
+    throw new HttpsError("failed-precondition", "Please verify your email address first.");
+  }
+  const listingId = requireId(request.data && request.data.listingId, "listing");
+  const days = Number(request.data && request.data.days);
+  const plan = (await getBoostPlans()).find((p) => p.days === days);
+  if (!plan) {
+    throw new HttpsError("invalid-argument", "Choose one of the boost options.");
+  }
+
+  const listingSnap = await db.doc(`Listings/${listingId}`).get();
+  if (!listingSnap.exists) throw new HttpsError("not-found", "Listing not found.");
+  const listing = listingSnap.data();
+  if (listing.userId !== uid) {
+    throw new HttpsError("permission-denied", "You can only boost your own listings.");
+  }
+  if (listing.status !== "approved") {
+    throw new HttpsError("failed-precondition", "Only live listings can be boosted.");
+  }
+
+  const user = (await db.doc(`Users/${uid}`).get()).data() || {};
+  const amount = payhere.formatAmount(plan.priceLkr);
+  const orderId = `BST-${Date.now().toString(36).toUpperCase()}-${listingId.slice(0, 6)}`;
+  await db.doc(`payments/${orderId}`).set({
+    orderId,
+    type: "listing_boost",
+    userId: uid,
+    listingId,
+    days: plan.days,
+    amount: Number(amount),
+    currency: "LKR",
+    status: "created",
+    sandbox: PAYHERE_SANDBOX.value(),
+    createdAt: FieldValue.serverTimestamp(),
+  });
+
+  const [firstName, ...rest] = String(user.name || "EasyIdama User").trim().split(/\s+/);
+  return {
+    sandbox: PAYHERE_SANDBOX.value(),
+    merchant_id: PAYHERE_MERCHANT_ID.value(),
+    notify_url: notifyUrl(),
+    order_id: orderId,
+    items: truncate(`Boost for ${plan.days} days: ${listing.name}`, 100),
+    amount: Number(amount),
+    currency: "LKR",
+    first_name: firstName || "EasyIdama",
+    last_name: rest.join(" ") || "User",
+    email: user.email || request.auth.token.email || "",
+    phone: user.phone || request.auth.token.phone_number || "",
+    address: truncate(listing.location || "Sri Lanka", 100),
+    city: listing.district || "Colombo",
+    country: "Sri Lanka",
+    custom_1: listingId,
+    custom_2: uid,
+  };
+});
+
 /**
  * PayHere server-to-server notification. The md5sig is checked with the
  * merchant secret, and the amount must match the payment record, before a
@@ -282,6 +370,7 @@ exports.payhereNotify = onRequest(
     const paymentRef = db.doc(`payments/${orderId}`);
 
     let paidListingId = null;
+    let boosted = null;
     await db.runTransaction(async (tx) => {
       const paymentSnap = await tx.get(paymentRef);
       if (!paymentSnap.exists) {
@@ -311,7 +400,12 @@ exports.payhereNotify = onRequest(
           return;
         }
         update.paidAt = FieldValue.serverTimestamp();
-        if (listingSnap.exists) {
+        if (listingSnap.exists && payment.type === "listing_boost") {
+          const current = listingSnap.get("boostedUntil");
+          const end = growth.boostEnd(current ? current.toDate() : null, new Date(), Number(payment.days) || 7);
+          tx.update(listingRef, {featured: true, boostedUntil: Timestamp.fromDate(end)});
+          boosted = {owner: payment.userId, listingId: payment.listingId, end, name: listingSnap.get("name")};
+        } else if (listingSnap.exists) {
           tx.update(listingRef, {
             verificationStatus: "pending_review",
             verificationOrderId: orderId,
@@ -324,6 +418,14 @@ exports.payhereNotify = onRequest(
       tx.update(paymentRef, update);
     });
 
+    if (boosted) {
+      await notifyUser(boosted.owner, {
+        title: "Your listing is boosted",
+        body: `${truncate(boosted.name, 60)} is featured until ${boosted.end.toDateString().slice(4)}.`,
+        type: "listing_boosted",
+        data: {listingId: boosted.listingId},
+      }).catch((e) => logger.warn("Boost notify failed", {error: e.message}));
+    }
     if (paidListingId) {
       await notifyAdmins({
         title: "Verification request",
@@ -336,6 +438,20 @@ exports.payhereNotify = onRequest(
   },
 );
 
+/** Takes the featured flag off boosts that have run out. */
+exports.expireBoosts = onSchedule({schedule: "every 60 minutes", timeZone: "Asia/Colombo"}, async () => {
+  const expired = await db.collection("Listings")
+    .where("boostedUntil", "<=", Timestamp.now())
+    .limit(500)
+    .get();
+  const writer = db.bulkWriter();
+  for (const doc of expired.docs) {
+    writer.update(doc.ref, {featured: false, boostedUntil: FieldValue.delete()});
+  }
+  await writer.close();
+  if (expired.size) logger.info("Expired boosts", {count: expired.size});
+});
+
 // ---------------------------------------------------------------------------
 // notifications
 // ---------------------------------------------------------------------------
@@ -346,14 +462,55 @@ exports.onChatMessageCreated = onDocumentCreated("chats/{chatId}/messages/{messa
   const chat = (await db.doc(`chats/${event.params.chatId}`).get()).data() || {};
   const info = chat.participantInfo || {};
   const senderName = (info[message.senderId] && info[message.senderId].name) || "New message";
-  await notifyUser(message.receiverId, {
-    title: senderName,
-    body: truncate(message.text, 140),
-    type: "chat",
-    data: {chatId: event.params.chatId, senderId: message.senderId},
-    store: false,
-  });
+  await Promise.all([
+    notifyUser(message.receiverId, {
+      title: senderName,
+      body: truncate(message.text, 140),
+      type: "chat",
+      data: {chatId: event.params.chatId, senderId: message.senderId},
+      store: false,
+    }),
+    recordReplyTime(event.params.chatId, event.params.messageId, message)
+      .catch((e) => logger.warn("Reply time failed", {error: e.message})),
+    recordEnquiry(message).catch((e) => logger.warn("Enquiry count failed", {error: e.message})),
+  ]);
 });
+
+/** Keeps a running average of how quickly each user replies (seller profiles). */
+async function recordReplyTime(chatId, messageId, message) {
+  const recent = await db.collection(`chats/${chatId}/messages`)
+    .orderBy("timestamp", "desc")
+    .limit(3)
+    .get();
+  const toMsg = (doc) => {
+    const ts = doc.get("timestamp");
+    return {senderId: doc.get("senderId"), sentAt: ts ? ts.toDate() : null};
+  };
+  const current = recent.docs.find((d) => d.id === messageId);
+  const previous = recent.docs.find((d) => d.id !== messageId);
+  const minutes = growth.replyMinutes(previous && toMsg(previous), current ? toMsg(current) : null);
+  if (minutes === null) return;
+  await db.doc(`PublicProfiles/${message.senderId}`).set({
+    replyCount: FieldValue.increment(1),
+    replyMinutesTotal: FieldValue.increment(minutes),
+  }, {merge: true});
+}
+
+/** Counts each buyer once per listing they message the seller about. */
+async function recordEnquiry(message) {
+  const listingId = message.listingId;
+  if (!listingId || !ID_PATTERN.test(String(listingId))) return;
+  const listing = await db.doc(`Listings/${listingId}`).get();
+  if (!listing.exists || listing.get("userId") !== message.receiverId) return;
+  const statsRef = db.doc(`listingStats/${listingId}`);
+  const enquirerRef = statsRef.collection("enquirers").doc(message.senderId);
+  await db.runTransaction(async (tx) => {
+    const seen = await tx.get(enquirerRef);
+    if (seen.exists) return;
+    tx.set(enquirerRef, {at: FieldValue.serverTimestamp()});
+    tx.set(statsRef, {enquiries: FieldValue.increment(1)}, {merge: true});
+  });
+}
 
 exports.onListingCreated = onDocumentCreated("Listings/{listingId}", async (event) => {
   const listing = event.data && event.data.data();
@@ -394,6 +551,16 @@ exports.onListingUpdated = onDocumentUpdated("Listings/{listingId}", async (even
     }
   }
 
+  if (growth.becameLive(before, after)) {
+    jobs.push(sendSavedSearchAlerts(listingId, after)
+      .catch((e) => logger.warn("Saved-search alerts failed", {listingId, error: e.message})));
+  }
+  const drop = growth.priceDrop(before, after);
+  if (drop) {
+    jobs.push(sendPriceDropAlerts(listingId, after, drop)
+      .catch((e) => logger.warn("Price-drop alerts failed", {listingId, error: e.message})));
+  }
+
   if (before.verificationStatus !== after.verificationStatus) {
     if (after.verificationStatus === "pending_review") {
       jobs.push(notifyUser(owner, {
@@ -418,6 +585,104 @@ exports.onListingUpdated = onDocumentUpdated("Listings/{listingId}", async (even
   await Promise.all(jobs);
 });
 
+/**
+ * Tells everyone with a matching saved search (alerts on) about a listing
+ * that just went live. Each listing alerts once, even if it is edited and
+ * re-approved later. Scans all saved searches; move matching to a search
+ * service once there are tens of thousands.
+ */
+async function sendSavedSearchAlerts(listingId, listing) {
+  const logRef = db.doc(`alertLog/${listingId}`);
+  try {
+    await logRef.create({savedSearchAlertsAt: FieldValue.serverTimestamp()});
+  } catch (e) {
+    return; // already alerted for this listing
+  }
+  const searches = await db.collectionGroup("savedSearches").where("alerts", "==", true).limit(5000).get();
+  const users = new Map();
+  for (const doc of searches.docs) {
+    const uid = doc.ref.parent.parent.id;
+    if (uid === listing.userId || users.has(uid)) continue;
+    if (growth.matchesSearch(doc.get("filter"), listing)) users.set(uid, doc.get("name") || "your saved search");
+  }
+  const price = Number(listing.price) > 0 ? ` · ${growth.formatLkr(listing.price)}` : "";
+  await Promise.all([...users].map(([uid, searchName]) => notifyUser(uid, {
+    title: `New match for ${truncate(searchName, 40)}`,
+    body: `${truncate(listing.name, 80)}${price}`,
+    type: "saved_search",
+    data: {listingId},
+  })));
+  if (users.size) logger.info("Saved-search alerts sent", {listingId, count: users.size});
+}
+
+/** Tells everyone who saved a listing that its price went down. */
+async function sendPriceDropAlerts(listingId, listing, drop) {
+  const saved = await db.collectionGroup("favorites").where("listingId", "==", listingId).limit(2000).get();
+  const uids = new Set(saved.docs.map((d) => d.ref.parent.parent.id));
+  uids.delete(listing.userId);
+  await Promise.all([...uids].map((uid) => notifyUser(uid, {
+    title: "Price drop on a saved listing",
+    body: `${truncate(listing.name, 60)}: ${growth.formatLkr(drop.from)} → ${growth.formatLkr(drop.to)}`,
+    type: "price_drop",
+    data: {listingId},
+  })));
+}
+
+exports.onReportCreated = onDocumentCreated("reports/{reportId}", async (event) => {
+  const report = (event.data && event.data.data()) || {};
+  await notifyAdmins({
+    title: report.type === "user" ? "User reported" : "Listing reported",
+    body: truncate(report.reason, 120),
+    type: "admin_report",
+    data: report.listingId ? {listingId: report.listingId} : {},
+  });
+});
+
+// ---------------------------------------------------------------------------
+// public profiles, ratings and listing stats
+// ---------------------------------------------------------------------------
+
+/**
+ * Users documents are private, so the public parts (name, photo, agent
+ * details, join date) are copied to PublicProfiles/{uid} for seller pages.
+ */
+exports.onUserWritten = onDocumentWritten("Users/{uid}", async (event) => {
+  const uid = event.params.uid;
+  const ref = db.doc(`PublicProfiles/${uid}`);
+  const after = event.data.after.exists ? event.data.after.data() : null;
+  if (!after) {
+    await db.recursiveDelete(ref);
+    return;
+  }
+  const next = growth.publicProfileFromUser(after);
+  const before = event.data.before.exists ? growth.publicProfileFromUser(event.data.before.data()) : null;
+  if (before && growth.sameProfile(before, next)) {
+    const current = await ref.get();
+    if (current.exists && current.get("name")) return;
+  }
+  await ref.set({...next, updatedAt: FieldValue.serverTimestamp()}, {merge: true});
+});
+
+/** Keeps the seller's average rating up to date. */
+exports.onReviewWritten = onDocumentWritten("PublicProfiles/{uid}/reviews/{reviewerId}", async (event) => {
+  const uid = event.params.uid;
+  const reviews = await db.collection(`PublicProfiles/${uid}/reviews`).select("rating").get();
+  const summary = growth.ratingSummary(reviews.docs.map((d) => d.get("rating")));
+  await db.doc(`PublicProfiles/${uid}`).set(summary, {merge: true});
+});
+
+/** Counts how many people saved each listing (shown to the seller). */
+exports.onFavoriteWritten = onDocumentWritten("Users/{uid}/favorites/{listingId}", async (event) => {
+  const listingId = event.params.listingId;
+  if (!ID_PATTERN.test(listingId)) return;
+  const added = !event.data.before.exists && event.data.after.exists;
+  const removed = event.data.before.exists && !event.data.after.exists;
+  if (!added && !removed) return;
+  const listing = await db.doc(`Listings/${listingId}`).get();
+  if (!listing.exists) return;
+  await db.doc(`listingStats/${listingId}`).set({saves: FieldValue.increment(added ? 1 : -1)}, {merge: true});
+});
+
 // ---------------------------------------------------------------------------
 // clean-up
 // ---------------------------------------------------------------------------
@@ -434,6 +699,7 @@ exports.onListingDeleted = onDocumentDeleted("Listings/{listingId}", async (even
     ]).catch((e) => logger.warn("Storage clean-up failed", {listingId, error: e.message}));
   }
   await db.recursiveDelete(db.collection(`Listings/${listingId}/private`));
+  await db.recursiveDelete(db.doc(`listingStats/${listingId}`));
 });
 
 // ---------------------------------------------------------------------------

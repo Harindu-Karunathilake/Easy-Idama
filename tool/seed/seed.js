@@ -48,7 +48,11 @@ const auth = getAuth();
 const PASSWORD = 'demo-password';
 const users = {
   amaya: { uid: 'demo-amaya', name: 'Amaya Jayasinghe', email: 'amaya@example.com', phone: '+94771234567' },
-  kasun: { uid: 'demo-kasun', name: 'Kasun Perera', email: 'kasun@example.com', phone: '+94712345678' },
+  kasun: {
+    uid: 'demo-kasun', name: 'Kasun Perera', email: 'kasun@example.com', phone: '+94712345678',
+    extra: { isAgent: true, agencyName: 'Hill Country Properties', bio: 'Helping families find land around Kandy since 2012.' },
+    stats: { ratingCount: 1, ratingAverage: 5, replyCount: 4, replyMinutesTotal: 140 },
+  },
   dilani: { uid: 'demo-dilani', name: 'Dilani Fernando', email: 'dilani@example.com', phone: '+94761234567' },
   ruwan: { uid: 'demo-ruwan', name: 'Ruwan Silva', email: 'ruwan@example.com', phone: '+94701234567' },
 };
@@ -157,11 +161,32 @@ async function main() {
     });
     await db.doc(`Users/${u.uid}`).set({
       name: u.name, email: u.email, phone: u.phone, role: 'user', status: 'active',
-      notificationsEnabled: true, createdAt: daysAgo(40),
+      notificationsEnabled: true, createdAt: daysAgo(40), ...u.extra,
+    });
+    // Normally copied by the onUserWritten function; seeded directly so the
+    // demo works without the Functions emulator.
+    await db.doc(`PublicProfiles/${u.uid}`).set({
+      name: u.name, photoUrl: null, isAgent: false, agencyName: '', bio: '',
+      joinedAt: daysAgo(40), ...u.extra, ...u.stats,
     });
   }
 
-  await db.doc('config/public').set({ verificationFee: 2500, minSupportedBuild: 0 });
+  await db.doc('config/public').set({
+    verificationFee: 2500, verificationFeeLkr: 2500, minSupportedBuild: 0, boostPlans: { 7: 1500, 30: 4500 },
+  });
+
+  // Demo lawyers and surveyors (made-up names and numbers).
+  const pros = [
+    ['demo-pro-1', 'Example Law Chambers', 'lawyer', 'Kandy', 'Deeds, title searches and land transfers.'],
+    ['demo-pro-2', 'Sample Notary Services', 'notary', 'Galle', 'Deed writing and registration.'],
+    ['demo-pro-3', 'Demo Survey Associates', 'surveyor', 'Kandy', 'Boundary surveys and subdivision plans.'],
+    ['demo-pro-4', 'Test Valuers', 'valuer', 'Colombo', 'Bank valuations for housing loans.'],
+  ];
+  for (const [id, name, type, district, about] of pros) {
+    await db.doc(`professionals/${id}`).set({
+      name, type, district, about, phone: '+94110000000', email: '', active: true, createdAt: daysAgo(10),
+    });
+  }
 
   for (const l of listings) {
     const owner = users[l.owner];
@@ -181,7 +206,17 @@ async function main() {
 
   // Amaya saved a couple of listings.
   for (const id of ['demo-galle-villa', 'demo-tea-land']) {
-    await db.doc(`Users/${users.amaya.uid}/favorites/${id}`).set({ createdAt: daysAgo(1) });
+    await db.doc(`Users/${users.amaya.uid}/favorites/${id}`).set({ listingId: id, createdAt: daysAgo(1) });
+  }
+
+  // Amaya gets alerts for new land in Kandy.
+  await db.doc(`Users/${users.amaya.uid}/savedSearches/demo-kandy-land`).set({
+    name: 'Land in Kandy', alerts: true, filter: { category: 'Land', district: 'Kandy' }, createdAt: daysAgo(3),
+  });
+
+  // Views, saves and enquiries for the sellers' stats.
+  for (const [id, i] of listings.map((l, i) => [l.id, i])) {
+    await db.doc(`listingStats/${id}`).set({ views: 40 + i * 17, saves: 2 + (i % 4), enquiries: 1 + (i % 3) });
   }
 
   // A conversation between Amaya (buyer) and Kasun (seller).
@@ -217,7 +252,14 @@ async function main() {
     unread: { [a.uid]: 1, [k.uid]: 0 },
   });
 
+  // Amaya chatted with Kasun, so she can rate him.
+  await db.doc(`PublicProfiles/${k.uid}/reviews/${a.uid}`).set({
+    reviewerId: a.uid, reviewerName: a.name, reviewerPhotoUrl: null, rating: 5,
+    text: 'Quick to reply and the deed was exactly as described.', createdAt: daysAgo(1), updatedAt: daysAgo(1),
+  });
+
   const notes = [
+    ['price_drop', 'Price drop on a saved listing', 'Four-bedroom villa with pool, Unawatuna dropped to Rs 68,000,000.', 5, false, { listingId: 'demo-galle-villa' }],
     ['chat', 'New message from Kasun Perera', 'Saturday 10.30 works for me. See you there!', 1, false, {}],
     ['verification_approved', 'Your listing is verified', 'New house with garden, Peradeniya now shows the Verified badge.', 20, false, { listingId: 'demo-kandy-house' }],
     ['listing_approved', 'Your listing is live', 'New house with garden, Peradeniya is now visible to buyers.', 230, true, { listingId: 'demo-kandy-house' }],

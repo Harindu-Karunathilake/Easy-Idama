@@ -10,6 +10,9 @@ class AppUser {
     this.role = 'user',
     this.status = 'active',
     this.notificationsEnabled = true,
+    this.isAgent = false,
+    this.agencyName = '',
+    this.bio = '',
     this.createdAt,
   });
 
@@ -21,6 +24,13 @@ class AppUser {
   final String role;
   final String status;
   final bool notificationsEnabled;
+
+  /// Property agents get an "Agent" badge on their public profile.
+  final bool isAgent;
+  final String agencyName;
+
+  /// Short public description shown on the seller profile.
+  final String bio;
   final DateTime? createdAt;
 
   bool get isAdmin => role == 'admin' && !isSuspended;
@@ -53,6 +63,9 @@ class AppUser {
       role: (d['role'] as String?) ?? 'user',
       status: ((d['status'] as String?) ?? 'active').toLowerCase(),
       notificationsEnabled: d['notificationsEnabled'] != false,
+      isAgent: d['isAgent'] == true,
+      agencyName: (d['agencyName'] as String?) ?? '',
+      bio: (d['bio'] as String?) ?? '',
       createdAt: created is Timestamp ? created.toDate() : null,
     );
   }

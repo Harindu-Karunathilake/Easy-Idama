@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/admin_service.dart';
 import '../../widgets/common.dart';
 import 'admin_listings_screen.dart';
+import 'admin_professionals_screen.dart';
 import 'admin_reports_screen.dart';
 import 'admin_settings_screen.dart';
 import 'admin_users_screen.dart';
@@ -54,19 +55,45 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   crossAxisSpacing: 10,
                   childAspectRatio: 1.6,
                   children: [
-                    _Stat('Waiting for review', s?.pendingListings, Icons.pending_actions_outlined,
-                        highlight: (s?.pendingListings ?? 0) > 0, onTap: () => _open(const ListingReviewScreen())),
-                    _Stat('Verification requests', s?.pendingVerifications, Icons.verified_outlined,
-                        highlight: (s?.pendingVerifications ?? 0) > 0,
-                        onTap: () => _open(const VerificationQueueScreen())),
-                    _Stat('Open reports', s?.openReports, Icons.flag_outlined,
-                        highlight: (s?.openReports ?? 0) > 0, onTap: () => _open(const AdminReportsScreen())),
-                    _Stat('Live listings', s?.liveListings, Icons.public_rounded,
-                        onTap: () => _open(const AdminListingsScreen())),
-                    _Stat('Sold', s?.soldListings, Icons.sell_outlined,
-                        onTap: () => _open(const AdminListingsScreen())),
-                    _Stat('Users', s?.users, Icons.people_outline_rounded,
-                        onTap: () => _open(const AdminUsersScreen())),
+                    _Stat(
+                      'Waiting for review',
+                      s?.pendingListings,
+                      Icons.pending_actions_outlined,
+                      highlight: (s?.pendingListings ?? 0) > 0,
+                      onTap: () => _open(const ListingReviewScreen()),
+                    ),
+                    _Stat(
+                      'Verification requests',
+                      s?.pendingVerifications,
+                      Icons.verified_outlined,
+                      highlight: (s?.pendingVerifications ?? 0) > 0,
+                      onTap: () => _open(const VerificationQueueScreen()),
+                    ),
+                    _Stat(
+                      'Open reports',
+                      s?.openReports,
+                      Icons.flag_outlined,
+                      highlight: (s?.openReports ?? 0) > 0,
+                      onTap: () => _open(const AdminReportsScreen()),
+                    ),
+                    _Stat(
+                      'Live listings',
+                      s?.liveListings,
+                      Icons.public_rounded,
+                      onTap: () => _open(const AdminListingsScreen()),
+                    ),
+                    _Stat(
+                      'Sold',
+                      s?.soldListings,
+                      Icons.sell_outlined,
+                      onTap: () => _open(const AdminListingsScreen()),
+                    ),
+                    _Stat(
+                      'Users',
+                      s?.users,
+                      Icons.people_outline_rounded,
+                      onTap: () => _open(const AdminUsersScreen()),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -106,9 +133,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         onTap: () => _open(const AdminUsersScreen()),
                       ),
                       ListTile(
+                        leading: const Icon(Icons.gavel_outlined),
+                        title: const Text('Lawyers and surveyors'),
+                        subtitle: const Text('Directory shown to buyers'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _open(const AdminProfessionalsScreen()),
+                      ),
+                      ListTile(
                         leading: const Icon(Icons.tune_rounded),
                         title: const Text('App settings'),
-                        subtitle: const Text('Verification fee, minimum app version'),
+                        subtitle: const Text('Verification fee, boost prices, minimum app version'),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => _open(const AdminSettingsScreen()),
                       ),

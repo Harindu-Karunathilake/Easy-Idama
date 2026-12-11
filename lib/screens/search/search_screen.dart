@@ -9,6 +9,9 @@ import '../../services/listing_service.dart';
 import '../../widgets/common.dart';
 import '../../widgets/listing_card.dart';
 import '../../core/theme.dart';
+import '../../core/ui.dart';
+import '../../l10n/l10n.dart';
+import '../account/saved_searches_screen.dart';
 import '../map/map_browse_screen.dart';
 import 'filter_sheet.dart';
 
@@ -132,12 +135,17 @@ class _SearchScreenState extends State<SearchScreen> {
         title: const Text('Search'),
         actions: [
           IconButton(
+            tooltip: context.l10n.getSearchAlerts,
+            icon: const Icon(Icons.notifications_active_outlined),
+            onPressed: _filter.activeCount == 0 && _query.text.trim().isEmpty
+                ? () => showSnack('Pick a district, type or keyword first, then save the search.')
+                : () => saveSearchFlow(context, _filter.copyWith(query: _query.text)),
+          ),
+          IconButton(
             tooltip: 'Map view',
             icon: const Icon(Icons.map_outlined),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => MapBrowseScreen(listings: _results)),
-            ),
+            onPressed: () =>
+                Navigator.push(context, MaterialPageRoute(builder: (_) => MapBrowseScreen(listings: _results))),
           ),
         ],
       ),
@@ -183,10 +191,14 @@ class _SearchScreenState extends State<SearchScreen> {
               ],
             ),
           ),
-          if (_filter.activeCount > 0) _ActiveFilters(filter: _filter, onChanged: (f) {
-            setState(() => _filter = f);
-            _run();
-          }),
+          if (_filter.activeCount > 0)
+            _ActiveFilters(
+              filter: _filter,
+              onChanged: (f) {
+                setState(() => _filter = f);
+                _run();
+              },
+            ),
           if (showHistory)
             Padding(
               padding: const EdgeInsets.fromLTRB(AppSpacing.page, 4, 8, 4),
@@ -271,10 +283,8 @@ class _ActiveFilters extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final chips = <Widget>[
-      if (filter.category != null)
-        _chip(filter.category!, () => onChanged(filter.copyWith(category: () => null))),
-      if (filter.district != null)
-        _chip(filter.district!, () => onChanged(filter.copyWith(district: () => null))),
+      if (filter.category != null) _chip(filter.category!, () => onChanged(filter.copyWith(category: () => null))),
+      if (filter.district != null) _chip(filter.district!, () => onChanged(filter.copyWith(district: () => null))),
       if (filter.minPrice != null || filter.maxPrice != null)
         _chip(
           'Rs ${_short(filter.minPrice) ?? '0'} – ${_short(filter.maxPrice) ?? 'any'}',
@@ -305,7 +315,7 @@ class _ActiveFilters extends StatelessWidget {
   }
 
   Widget _chip(String label, VoidCallback onRemove) => Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: InputChip(label: Text(label), onDeleted: onRemove),
-      );
+    padding: const EdgeInsets.only(right: 8),
+    child: InputChip(label: Text(label), onDeleted: onRemove),
+  );
 }
