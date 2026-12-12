@@ -3,7 +3,7 @@ description: "EasyIdama - a trusted marketplace for buying and selling land in S
 publish_to: "none"
 
 # Bump the part after + for every Play Store upload (versionCode).
-version: 1.0.0+1
+version: 1.0.1+10001
 
 environment:
   sdk: ^3.14.0
