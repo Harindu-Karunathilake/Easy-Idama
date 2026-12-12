@@ -83,6 +83,12 @@ class ListingCard extends StatelessWidget {
                     Positioned(left: 10, top: 10, child: CategoryTag(listing.category)),
                     Positioned(right: 8, top: 8, child: FavoriteButton(listingId: listing.id)),
                     if (listing.isVerified) const Positioned(left: 10, bottom: 10, child: VerifiedBadge()),
+                    if (listing.isRental)
+                      Positioned(
+                        left: 10,
+                        top: 10,
+                        child: Pill(label: listing.purpose.label, color: Colors.white, icon: Icons.key_rounded),
+                      ),
                     if (listing.status == ListingStatus.sold)
                       Positioned(
                         right: 10,
@@ -98,7 +104,7 @@ class ListingCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      Fmt.price(listing.price, currency: listing.currency),
+                      listing.priceLabel,
                       style: theme.textTheme.titleMedium?.copyWith(
                         color: AppColors.priceOf(context),
                         fontWeight: FontWeight.w700,
@@ -185,7 +191,7 @@ class ListingTile extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            Fmt.price(listing.price, currency: listing.currency),
+                            listing.priceLabel,
                             style: theme.textTheme.titleSmall?.copyWith(
                               color: AppColors.priceOf(context),
                               fontWeight: FontWeight.w700,
