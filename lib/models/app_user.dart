@@ -10,6 +10,12 @@ class AppUser {
     this.role = 'user',
     this.status = 'active',
     this.notificationsEnabled = true,
+    this.isAgent = false,
+    this.agencyName = '',
+    this.bio = '',
+    this.language,
+    this.boostCredits = 0,
+    this.agencyId,
     this.createdAt,
   });
 
@@ -21,6 +27,22 @@ class AppUser {
   final String role;
   final String status;
   final bool notificationsEnabled;
+
+  /// Property agents get an "Agent" badge on their public profile.
+  final bool isAgent;
+  final String agencyName;
+
+  /// Short public description shown on the seller profile.
+  final String bio;
+
+  /// App language ('en', 'si', 'ta') for server notifications.
+  final String? language;
+
+  /// Prepaid boosts (one credit = 7 days), bought in packs.
+  final int boostCredits;
+
+  /// The agency team this user belongs to, set by Cloud Functions.
+  final String? agencyId;
   final DateTime? createdAt;
 
   bool get isAdmin => role == 'admin' && !isSuspended;
@@ -53,6 +75,12 @@ class AppUser {
       role: (d['role'] as String?) ?? 'user',
       status: ((d['status'] as String?) ?? 'active').toLowerCase(),
       notificationsEnabled: d['notificationsEnabled'] != false,
+      isAgent: d['isAgent'] == true,
+      agencyName: (d['agencyName'] as String?) ?? '',
+      bio: (d['bio'] as String?) ?? '',
+      language: d['language'] as String?,
+      boostCredits: (d['boostCredits'] as num?)?.toInt() ?? 0,
+      agencyId: d['agencyId'] as String?,
       createdAt: created is Timestamp ? created.toDate() : null,
     );
   }

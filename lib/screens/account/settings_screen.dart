@@ -3,10 +3,13 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../l10n/l10n.dart';
+
 import '../../config/app_config.dart';
 import '../../core/ui.dart';
 import '../../core/validators.dart';
 import '../../services/update_service.dart';
+import '../../state/preferences_store.dart';
 import '../../state/session.dart';
 import 'preferences_screen.dart';
 
@@ -21,39 +24,43 @@ class SettingsScreen extends StatelessWidget {
     final session = context.watch<Session>();
     final profile = session.profile;
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(context.l10n.settings)),
       body: ListView(
         children: [
           if (session.isSignedIn) ...[
-            _header(context, 'Notifications'),
+            _header(context, context.l10n.sectionNotifications),
             SwitchListTile(
               secondary: const Icon(Icons.notifications_active_outlined),
-              title: const Text('Push notifications'),
-              subtitle: const Text('New messages and updates on your listings'),
+              title: Text(context.l10n.pushNotifications),
+              subtitle: Text(context.l10n.pushNotificationsSubtitle),
               value: profile?.notificationsEnabled ?? true,
               onChanged: profile == null
                   ? null
                   : (v) => session.users.setNotificationsEnabled(session.uid!, v).catchError(showError),
             ),
-            _header(context, 'Security'),
-            ListTile(
-              leading: const Icon(Icons.lock_reset_rounded),
-              title: const Text('Change password'),
-              onTap: () => showDialog<void>(context: context, builder: (_) => const _ChangePasswordDialog()),
-            ),
+            if (session.auth.hasPassword) ...[
+              _header(context, context.l10n.sectionSecurity),
+              ListTile(
+                leading: const Icon(Icons.lock_reset_rounded),
+                title: Text(context.l10n.changePassword),
+                onTap: () => showDialog<void>(context: context, builder: (_) => const _ChangePasswordDialog()),
+              ),
+            ],
           ],
-          _header(context, 'Personalisation'),
+          _header(context, context.l10n.language),
+          const _LanguagePicker(),
+          _header(context, context.l10n.sectionPersonalisation),
           ListTile(
             leading: const Icon(Icons.tune_rounded),
-            title: const Text('Your interests'),
-            subtitle: const Text('Property types and districts for your home screen'),
+            title: Text(context.l10n.yourInterests),
+            subtitle: Text(context.l10n.yourInterestsSubtitle),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PreferencesScreen())),
           ),
-          _header(context, 'App'),
+          _header(context, context.l10n.sectionApp),
           ListTile(
             leading: const Icon(Icons.system_update_outlined),
-            title: const Text('Check for updates'),
+            title: Text(context.l10n.checkForUpdates),
             onTap: () async {
               showSnack('Checking for updates…');
               await UpdateService.instance.checkOnLaunch(manual: true);
@@ -63,34 +70,34 @@ class SettingsScreen extends StatelessWidget {
             future: PackageInfo.fromPlatform(),
             builder: (context, snap) => ListTile(
               leading: const Icon(Icons.info_outline_rounded),
-              title: const Text('Version'),
+              title: Text(context.l10n.version),
               subtitle: Text(snap.hasData ? '${snap.data!.version} (${snap.data!.buildNumber})' : '…'),
             ),
           ),
-          _header(context, 'Legal'),
+          _header(context, context.l10n.sectionLegal),
           ListTile(
             leading: const Icon(Icons.privacy_tip_outlined),
-            title: const Text('Privacy policy'),
+            title: Text(context.l10n.privacyPolicy),
             trailing: const Icon(Icons.open_in_new_rounded, size: 18),
             onTap: () => _open(AppConfig.privacyPolicyUrl),
           ),
           ListTile(
             leading: const Icon(Icons.gavel_outlined),
-            title: const Text('Terms of service'),
+            title: Text(context.l10n.termsOfService),
             trailing: const Icon(Icons.open_in_new_rounded, size: 18),
             onTap: () => _open(AppConfig.termsUrl),
           ),
           ListTile(
             leading: const Icon(Icons.article_outlined),
-            title: const Text('Open-source licences'),
+            title: Text(context.l10n.openSourceLicences),
             onTap: () => showLicensePage(context: context, applicationName: AppConfig.appName),
           ),
           if (session.isSignedIn) ...[
-            _header(context, 'Danger zone'),
+            _header(context, context.l10n.sectionDanger),
             ListTile(
               leading: Icon(Icons.delete_forever_outlined, color: theme.colorScheme.error),
-              title: Text('Delete account', style: TextStyle(color: theme.colorScheme.error)),
-              subtitle: const Text('Permanently removes your profile, listings and messages'),
+              title: Text(context.l10n.deleteAccount, style: TextStyle(color: theme.colorScheme.error)),
+              subtitle: Text(context.l10n.deleteAccountSubtitle),
               onTap: () => showDialog<void>(context: context, builder: (_) => const _DeleteAccountDialog()),
             ),
           ],
@@ -101,12 +108,53 @@ class SettingsScreen extends StatelessWidget {
   }
 
   Widget _header(BuildContext context, String text) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 4),
-        child: Text(
-          text,
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.primary),
-        ),
-      );
+    padding: const EdgeInsets.fromLTRB(20, 24, 20, 4),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.primary),
+    ),
+  );
+}
+
+class _LanguagePicker extends StatelessWidget {
+  const _LanguagePicker();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final store = context.watch<PreferencesStore>();
+    final current = store.languageCode;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(context.l10n.languageSubtitle, style: theme.textTheme.bodySmall),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ChoiceChip(
+                label: Text(context.l10n.languageSystem),
+                selected: current == null,
+                onSelected: (_) => store.setLanguage(null),
+              ),
+              for (final (code, name) in appLanguages)
+                ChoiceChip(label: Text(name), selected: current == code, onSelected: (_) => store.setLanguage(code)),
+            ],
+          ),
+          if (Localizations.localeOf(context).languageCode != 'en') ...[
+            const SizedBox(height: 8),
+            Text(
+              context.l10n.translationNote,
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 class _ChangePasswordDialog extends StatefulWidget {
@@ -146,7 +194,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Change password'),
+      title: Text(context.l10n.changePassword),
       content: Form(
         key: _form,
         child: Column(
@@ -213,6 +261,8 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final hasPassword = context.read<Session>().auth.hasPassword;
+    final ready = hasPassword ? _password.text.isNotEmpty : _password.text.trim().toUpperCase() == 'DELETE';
     return AlertDialog(
       title: const Text('Delete your account?'),
       content: Column(
@@ -227,9 +277,11 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
           const SizedBox(height: 16),
           TextField(
             controller: _password,
-            obscureText: true,
+            obscureText: hasPassword,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Enter your password to confirm'),
+            decoration: InputDecoration(
+              labelText: hasPassword ? 'Enter your password to confirm' : 'Type DELETE to confirm',
+            ),
           ),
         ],
       ),
@@ -237,7 +289,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
         TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: scheme.error, minimumSize: const Size(64, 40)),
-          onPressed: _busy || _password.text.isEmpty ? null : _delete,
+          onPressed: _busy || !ready ? null : _delete,
           child: _busy
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
               : const Text('Delete forever'),

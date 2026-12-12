@@ -57,36 +57,98 @@ from <a href="https://unsplash.com">Unsplash</a>, credited in
 
 **For buyers**
 
-- Browse without an account; sign in to save, chat or sell
+- Browse without an account; sign in with email or a **phone number and SMS
+  code** to save, chat or sell
+- English, **Sinhala and Tamil** (Settings > Language); menus and the main
+  screens are translated, listings stay in the language they were written in
 - Onboarding asks what you are here for and which property types and
   districts interest you, then Home shows **Picked for you** (editable any
   time under Settings > Your interests)
 - Home feed with featured and latest listings, infinite scroll
-- Search by keyword, type, district, price and size (perches/acres/sq ft
-  converted automatically), verified-only, four sort orders, recent searches
-- Map view (OpenStreetMap) with price pins, "my location" and directions
+- Search by keyword, type, **for sale / rent / lease**, district, price and
+  size (perches/acres/sq ft converted automatically), verified-only, four
+  sort orders, recent searches
+- **Wanted requests:** post what you're looking for (type, area, budget,
+  size); sellers with a matching live listing get a push and reply in chat
+  (Account > Buyers are looking for)
+- **Make an offer** in chat: the seller can accept, counter or decline, and
+  each offer shows its outcome
+- **Market trends:** median land price per perch by district for the last
+  12 months, worked out nightly from listings on Easy Idama
+- **Scam protection:** a warning under chat messages that ask for an advance,
+  deposit or bank transfer; a warning on listings whose photos also appear in
+  another seller's listing; a **Phone verified** badge on seller profiles
+- **Saved searches with alerts:** tap the bell in Search and get a push as
+  soon as a matching listing goes live (Account > Saved searches and alerts)
+- **Price-drop alerts** for listings you saved
+- Map view (OpenStreetMap) with price pins, "my location", directions and a
+  **landmarks layer** (expressway exits, stations, hospitals, added by admins)
 - Listing page: photo gallery with zoom, price per perch, features, map,
-  seller card, safety tips, share, report, similar listings in the district
+  seller card, share, report, similar listings in the district, plus buyer
+  tools:
+  - **Price compared with the area:** this listing's price per perch against
+    the median of at least 3 similar live listings in the district
+  - **Loan repayment estimate** with deposit, interest and term sliders
+  - **Stamp duty and transfer costs:** stamp duty (3% of the first
+    Rs 100,000, 4% of the rest) plus a notary fee estimate
+  - **Document check:** pay through PayHere and a lawyer from the directory
+    checks the deed and survey plan; progress and the report show under
+    Account > Document checks
+  - **What's nearby:** distance to the nearest towns, and one-tap map
+    searches for schools, hospitals, banks and shops
+  - **Before you buy** checklist (deed, survey plan, street line, approvals,
+    rates, safe payment) that you can tick off per listing
+- **Lawyers and surveyors directory** (lawyers, notaries, surveyors, valuers
+  by district), managed by admins
+- **Compare** 2 or 3 listings side by side (price, size, price per perch,
+  place, features); the cheapest per perch is highlighted
+- **Seller profiles:** rating, reviews, typical reply time, join date, agent
+  badge and live listings; buyers who chatted with a seller can rate them,
+  and anyone can report a seller
 - Share any listing: the link (`https://easy-idama-1234.web.app/l/<id>`)
   shows a preview card in WhatsApp, Facebook, X and other apps with the
   cover photo, price, title, type, size, place, verified badge and key
   features, and opens the listing in the app when it is installed
 - In-app chat with unread counts, viewing requests, block and report
-- Push notifications and an in-app notification inbox
+- Push notifications and an in-app notification inbox, sent in the language
+  you picked (English, Sinhala or Tamil)
+- **Website:** `/browse`, `/browse/<district>` and `/browse/<district>/<type>`
+  list live listings for people without the app and for search engines, with
+  a `/sitemap.xml`
 
 **For sellers**
 
+- **Rentals and leases:** list for sale, rent or lease, with rent per month,
+  per year or for the whole term
+- **Plot subdivisions:** sell a block in lots; each plot has its size and
+  price, cards show "From Rs …", and you tick plots off as they sell
 - Sell flow: up to 10 photos (gallery or camera), map pin, features, phone,
   private deed and survey plan uploads; every new or edited listing goes to
   admin review
 - Verified badge: one-time PayHere payment, admins check the documents
-- My listings: edit, mark sold, delete, get verified
+- **Boost:** pay through PayHere to feature a live listing at the top of Home
+  for 7 or 30 days (prices set by admins); buying again extends it
+- **Stats:** views, saves and enquiries on each listing, shown to the seller
+- My listings: edit, boost, mark sold, delete, get verified; long-press to
+  select several and mark them sold or delete them at once
+- **Agent accounts:** turn on "I'm a property agent" in Edit profile to show
+  an agency name and Agent badge on your public profile
+- **Agent tools** (Account > Agent tools): buy **boost credits** in packs at
+  a lower price per boost and spend them from Boost; **upload up to 50
+  listings from a CSV spreadsheet**; create an **agency team**, add agents by
+  email and see the whole team
 
 **For admins**
 
 - Dashboard counts, review queue, verification queue with document viewer,
-  reports, users (roles, suspend, delete), all listings (feature, delete,
-  upgrade first-version listings), fee and minimum-version settings
+  reports (with a push to admins for every new report), users (roles,
+  suspend, delete), all listings (feature, delete, upgrade first-version
+  listings), the lawyers and surveyors directory, document checks (assign a
+  lawyer, post the report), map landmarks, a market-trends refresh, and
+  settings for the verification fee, boost prices, credit packs, document
+  check fee and minimum app version
+- Crash reports (Firebase Crashlytics) and usage analytics (Firebase
+  Analytics: listing views, searches, offers, wanted posts) in release builds
 
 **Everywhere**
 
@@ -113,13 +175,18 @@ from <a href="https://unsplash.com">Unsplash</a>, credited in
 lib/
   config/       app-wide settings (support email, URLs, map tiles, emulators)
   core/         theme and design tokens, formatters, validators, errors, UI helpers
-  models/       Listing, ListingFilter, AppUser, chat, notifications
+  models/       Listing, ListingFilter, AppUser, chat, notifications,
+                saved searches, public profiles and reviews, professionals
   services/     Firestore/Storage/Functions access, payments, updates
   state/        Session (auth + profile), FavoritesStore, PreferencesStore
+                (interests, language), CompareStore
+  l10n/         English, Sinhala and Tamil strings (.arb) and generated code
   screens/      one folder per area (startup, home, search, listing, sell, chat…)
   widgets/      shared widgets (cards, carousels, badges, empty states…)
-functions/      Cloud Functions (payments, notifications, moderation, account deletion)
+functions/      Cloud Functions (payments, boosts, alerts, ratings, stats,
+                notifications, moderation, account deletion)
 tool/seed/      sample data and photos for the local emulators
+tool/rules-check.mjs  checks firestore.rules against the Firestore emulator
 firestore.rules, storage.rules, firestore.indexes.json
 .github/workflows/  CI and the release build
 docs/           launch checklist, privacy policy, terms, screenshots
@@ -141,7 +208,9 @@ use the local emulators below.
 ### Try it with sample data (no Firebase project needed)
 
 The Firebase emulators plus the seed script give you a working app with
-12 listings, 4 users, a chat and notifications, all on your machine.
+12 listings, 4 users (one an agent with a review), a chat, a saved search,
+listing stats, a demo lawyers and surveyors directory and notifications, all
+on your machine.
 
 ```sh
 # 1. Start Auth, Firestore and Storage emulators (needs Java 11+)
@@ -166,8 +235,13 @@ on a real phone pass `--dart-define=EMULATOR_HOST=<your PC's LAN IP>`.
 ```sh
 flutter analyze
 flutter test
-cd functions && npm ci && npm test
+cd functions && npm ci && npm test && cd ..
+firebase emulators:exec --only firestore "node tool/rules-check.mjs firestore.rules"
 ```
+
+The last line runs about 65 allow/deny checks on the security rules (reviews
+only after a chat, one view at a time, no self-set boosts or credits, offers
+must have an amount, wanted posts can't fake their reach, and so on).
 
 ## Firebase setup
 
@@ -182,12 +256,20 @@ The app uses project `easy-idama-1234` (see `.firebaserc`). It needs the
    dart pub global activate flutterfire_cli
    flutterfire configure --project=easy-idama-1234 --platforms=android,ios
    ```
-2. **Auth:** enable Email/Password sign-in. Customise the verification and
-   password reset email templates (Authentication > Templates).
+2. **Auth:** enable Email/Password and **Phone** sign-in. Customise the
+   verification and password reset email templates (Authentication >
+   Templates). Phone sign-in on Android needs the SHA-1 and SHA-256 from
+   step 1 (Play Integrity is used to skip the reCAPTCHA check). For testing,
+   add fictional numbers with fixed codes under Authentication > Sign-in
+   method > Phone > Phone numbers for testing. SMS is billed per message
+   after the free tier; set an SMS region policy that allows only Sri Lanka
+   (+94) to block abuse.
 3. **Firestore location** must match the functions region. Functions run in
    `asia-south1` (Mumbai); change `FUNCTIONS_REGION` in `functions/.env` and
    `AppConfig.functionsRegion` together if your Firestore is elsewhere.
-4. **Deploy rules, indexes and functions:**
+4. **Deploy rules, indexes and functions** (the new indexes, including the
+   collection-group ones for saved searches, favourites and reviews, take a
+   few minutes to build before alerts work):
    ```sh
    firebase login
    firebase functions:secrets:set PAYHERE_APP_SECRET
@@ -240,7 +322,40 @@ get a neutral "not available" page. The HTML is built in
 5. The notify URL is the `payhereNotify` function's URL, sent with each
    payment automatically. Only that signed server notification marks a
    payment as paid.
-6. Change the fee any time from Admin > App settings.
+6. Change the verification fee and the boost prices any time from Admin >
+   App settings. Boost prices are stored in `config/public.boostPlans` as
+   `{"7": 1500, "30": 4500}` (days: rupees). The server always charges its
+   own price, and the hourly `expireBoosts` function un-features listings
+   when the boost ends (it needs Cloud Scheduler, included in Blaze).
+
+## How the growth features work
+
+| Feature | Where the data lives | Who writes it |
+| --- | --- | --- |
+| Saved searches | `Users/{uid}/savedSearches` | The user; `onListingUpdated` matches each newly live listing against searches with alerts on (`functions/src/growth.js` `matchesSearch`) and sends one push per user |
+| Price-drop alerts | `Users/{uid}/favorites` (`listingId`) | `onListingUpdated` notifies everyone who saved the listing when the price goes down |
+| Seller profiles | `PublicProfiles/{uid}` | `onUserWritten` copies the public parts of `Users/{uid}`; `onChatMessageCreated` adds reply times |
+| Ratings | `PublicProfiles/{uid}/reviews/{reviewerUid}` | The reviewer, only after a chat with the seller; `onReviewWritten` updates the average |
+| Listing stats | `listingStats/{listingId}` | The app adds one view at a time; `onFavoriteWritten` counts saves; the first message per buyer counts as an enquiry |
+| Boosts | `Listings/{id}.featured`, `boostedUntil` | `payhereNotify` after a paid `listing_boost`; `expireBoosts` ends them |
+| Directory | `professionals/{id}` | Admins (Admin > Lawyers and surveyors); buyers see active entries |
+| Language | On the device, and `Users/{uid}.language` | Settings > Language. App strings live in `lib/l10n/app_*.arb`; push text lives in `functions/src/i18n.js`. The Sinhala and Tamil text needs a native speaker's review before launch |
+| Rentals and plots | `Listings/{id}.purpose`, `pricePeriod`, `plots`, `soldPlots` | The seller; owners can tick plots sold without sending the listing back to review |
+| Wanted requests | `wanted/{id}` | The buyer; `onWantedCreated` tells up to 25 sellers with a matching live listing |
+| Offers | `chats/{id}/messages` (`type: offer`, `offer_reply`) | Chat participants; messages can't be edited, so a reply points at the offer |
+| Market trends | `stats/landTrends` | `refreshTrends` every night at 03:00 (or Admin > Refresh market trends) |
+| Copied photos | `photoHashes/{md5}`, `Listings/{id}.photoWarning` | `onListingCreated` and `onListingUpdated` compare each photo's Storage md5 |
+| Phone verified | `PublicProfiles/{uid}.phoneVerified` | `onUserWritten`, from the phone number on the Firebase Auth account |
+| Document checks | `deedChecks/{orderId}` | `payhereNotify` after a paid `deed_check`; admins update the status and report; `onDeedCheckUpdated` notifies the buyer |
+| Boost credits | `Users/{uid}.boostCredits` | `payhereNotify` after a paid `boost_credits` pack; `useBoostCredit` spends one |
+| Bulk upload | `Listings` (`bulkUpload: true`) | `bulkCreateListings` (agents only, 50 rows, checked by `listingFromRow`) |
+| Agency teams | `agencies/{id}`, `Users/{uid}.agencyId` | `createAgency`, `addAgencyMember`, `removeAgencyMember` only |
+| Landmarks | `landmarks/{id}` | Admins (Admin > Map landmarks) |
+| Website pages | Hosting rewrites `/browse/**` and `/sitemap.xml` | `browsePage` and `sitemap` functions, cached by the CDN for an hour |
+
+Flood and landslide zones are not on the map yet: they need a trustworthy
+source (for example the Disaster Management Centre or NBRO) before we show
+them to buyers.
 
 ## Releases and auto-update
 

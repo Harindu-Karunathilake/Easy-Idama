@@ -7,8 +7,7 @@ enum UserIntent {
   sell,
   explore;
 
-  static UserIntent? parse(String? raw) =>
-      UserIntent.values.where((i) => i.name == raw).firstOrNull;
+  static UserIntent? parse(String? raw) => UserIntent.values.where((i) => i.name == raw).firstOrNull;
 }
 
 /// Onboarding answers, kept on the device so they work for guests too.
@@ -21,6 +20,7 @@ class PreferencesStore extends ChangeNotifier {
   static const _categoriesKey = 'prefs.categories';
   static const _districtsKey = 'prefs.districts';
   static const _sellBannerKey = 'prefs.sellBannerDismissed';
+  static const _languageKey = 'prefs.language';
 
   final SharedPreferences _prefs;
 
@@ -29,6 +29,18 @@ class PreferencesStore extends ChangeNotifier {
   Set<String> get categories => {...?_prefs.getStringList(_categoriesKey)};
   Set<String> get districts => {...?_prefs.getStringList(_districtsKey)};
   bool get sellBannerDismissed => _prefs.getBool(_sellBannerKey) ?? false;
+
+  /// 'en', 'si' or 'ta'; null follows the phone's language.
+  String? get languageCode => _prefs.getString(_languageKey);
+
+  Future<void> setLanguage(String? code) async {
+    if (code == null) {
+      await _prefs.remove(_languageKey);
+    } else {
+      await _prefs.setString(_languageKey, code);
+    }
+    notifyListeners();
+  }
 
   bool get hasInterests => categories.isNotEmpty || districts.isNotEmpty;
 

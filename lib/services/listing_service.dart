@@ -40,8 +40,8 @@ class ListingPage {
 
 class ListingService {
   ListingService({FirebaseFirestore? db, FirebaseStorage? storage})
-      : _db = db ?? FirebaseFirestore.instance,
-        _storage = storage ?? FirebaseStorage.instance;
+    : _db = db ?? FirebaseFirestore.instance,
+      _storage = storage ?? FirebaseStorage.instance;
 
   final FirebaseFirestore _db;
   final FirebaseStorage _storage;
@@ -66,13 +66,12 @@ class ListingService {
     );
   }
 
+  /// Admin-featured and paid (boosted) listings; boosted ones first.
   Future<List<Listing>> fetchFeatured() async {
-    final snap = await _live
-        .where('featured', isEqualTo: true)
-        .orderBy('createdAt', descending: true)
-        .limit(10)
-        .get();
-    return snap.docs.map(Listing.fromDoc).toList();
+    final snap = await _live.where('featured', isEqualTo: true).orderBy('createdAt', descending: true).limit(20).get();
+    final list = snap.docs.map(Listing.fromDoc).toList();
+    list.sort((a, b) => (b.isBoosted ? 1 : 0).compareTo(a.isBoosted ? 1 : 0));
+    return list;
   }
 
   /// Category and district are filtered by Firestore; the rest in the app.
@@ -80,10 +79,7 @@ class ListingService {
     Query<Map<String, dynamic>> q = _live;
     if (filter.category != null) q = q.where('category', isEqualTo: filter.category);
     if (filter.district != null) q = q.where('district', isEqualTo: filter.district);
-    final snap = await q
-        .orderBy('createdAt', descending: true)
-        .limit(AppConfig.searchScanLimit)
-        .get();
+    final snap = await q.orderBy('createdAt', descending: true).limit(AppConfig.searchScanLimit).get();
     return filter.apply(snap.docs.map(Listing.fromDoc));
   }
 
@@ -101,19 +97,31 @@ class ListingService {
     final snap = await q.orderBy('createdAt', descending: true).limit(100).get();
     return snap.docs
         .map(Listing.fromDoc)
-        .where((l) =>
-            (categories.isEmpty || categories.contains(l.category)) &&
-            (districts.isEmpty || districts.contains(l.district)))
+        .where(
+          (l) =>
+              (categories.isEmpty || categories.contains(l.category)) &&
+              (districts.isEmpty || districts.contains(l.district)),
+        )
         .take(limit)
         .toList();
   }
 
   Future<List<Listing>> fetchWithLocation() async {
-    final snap = await _live
-        .orderBy('createdAt', descending: true)
-        .limit(AppConfig.searchScanLimit)
-        .get();
+    final snap = await _live.orderBy('createdAt', descending: true).limit(AppConfig.searchScanLimit).get();
     return snap.docs.map(Listing.fromDoc).where((l) => l.hasLocation).toList();
+  }
+
+  /// Live listings of the same type in the same district, for the area price
+  /// comparison on a listing page.
+  Future<List<Listing>> comparables(Listing listing) async {
+    if (listing.district.isEmpty) return const [];
+    final snap = await _live
+        .where('category', isEqualTo: listing.category)
+        .where('district', isEqualTo: listing.district)
+        .orderBy('createdAt', descending: true)
+        .limit(100)
+        .get();
+    return snap.docs.map(Listing.fromDoc).toList();
   }
 
   Future<List<Listing>> similarTo(Listing listing) async {
@@ -125,8 +133,7 @@ class ListingService {
     return snap.docs.map(Listing.fromDoc).where((l) => l.id != listing.id).take(6).toList();
   }
 
-  Stream<Listing?> watch(String id) =>
-      _col.doc(id).snapshots().map((s) => s.exists ? Listing.fromDoc(s) : null);
+  Stream<Listing?> watch(String id) => _col.doc(id).snapshots().map((s) => s.exists ? Listing.fromDoc(s) : null);
 
   Future<Listing?> get(String id) async {
     final snap = await _col.doc(id).get();
@@ -135,13 +142,15 @@ class ListingService {
 
   /// Loads listings by id, skipping any that were deleted or hidden.
   Future<List<Listing>> getMany(Iterable<String> ids) async {
-    final results = await Future.wait(ids.map((id) async {
-      try {
-        return await get(id);
-      } catch (_) {
-        return null;
-      }
-    }));
+    final results = await Future.wait(
+      ids.map((id) async {
+        try {
+          return await get(id);
+        } catch (_) {
+          return null;
+        }
+      }),
+    );
     return results.whereType<Listing>().toList();
   }
 
@@ -242,11 +251,10 @@ class ListingService {
         'updatedAt': FieldValue.serverTimestamp(),
       });
       if (docs.isNotEmpty) {
-        batch.set(
-          _col.doc(original.id).collection('private').doc('documents'),
-          {...docs, 'updatedAt': FieldValue.serverTimestamp()},
-          SetOptions(merge: true),
-        );
+        batch.set(_col.doc(original.id).collection('private').doc('documents'), {
+          ...docs,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
       }
       await batch.commit();
     } catch (e) {
@@ -265,13 +273,38 @@ class ListingService {
   }
 
   Future<void> markSold(String id) => _col.doc(id).update({
+    'status': 'sold',
+    'soldAt': FieldValue.serverTimestamp(),
+    'updatedAt': FieldValue.serverTimestamp(),
+  });
+
+  /// Files are removed by the onListingDeleted Cloud Function.
+  Future<void> delete(String id) => _col.doc(id).delete();
+
+  /// Plots of a live subdivided block that are sold (stays live).
+  Future<void> setSoldPlots(String id, List<String> labels) =>
+      _col.doc(id).update({'soldPlots': labels, 'updatedAt': FieldValue.serverTimestamp()});
+
+  /// Marks several live listings as sold (bulk action in My listings).
+  Future<void> markSoldMany(Iterable<String> ids) async {
+    final batch = _db.batch();
+    for (final id in ids) {
+      batch.update(_col.doc(id), {
         'status': 'sold',
         'soldAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
+    }
+    await batch.commit();
+  }
 
-  /// Files are removed by the onListingDeleted Cloud Function.
-  Future<void> delete(String id) => _col.doc(id).delete();
+  Future<void> deleteMany(Iterable<String> ids) async {
+    final batch = _db.batch();
+    for (final id in ids) {
+      batch.delete(_col.doc(id));
+    }
+    await batch.commit();
+  }
 
   Future<List<String>> _uploadPhotos(
     String uid,
@@ -289,10 +322,7 @@ class ListingService {
       final ref = _storage.ref(StoragePaths.listingPhoto(uid, listingId, name));
       await ref.putFile(
         File(photo.path),
-        SettableMetadata(
-          contentType: StoragePaths.contentTypeFor(photo.name),
-          cacheControl: 'public, max-age=604800',
-        ),
+        SettableMetadata(contentType: StoragePaths.contentTypeFor(photo.name), cacheControl: 'public, max-age=604800'),
       );
       uploaded.add(ref);
       urls.add(await ref.getDownloadURL());
@@ -358,39 +388,38 @@ class ListingService {
   }
 
   Future<void> approve(String id, String adminUid) => _col.doc(id).update({
-        'status': 'approved',
-        'rejectionReason': FieldValue.delete(),
-        'reviewedBy': adminUid,
-        'reviewedAt': FieldValue.serverTimestamp(),
-        // Listings from the first app version had no createdAt.
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+    'status': 'approved',
+    'rejectionReason': FieldValue.delete(),
+    'reviewedBy': adminUid,
+    'reviewedAt': FieldValue.serverTimestamp(),
+    // Listings from the first app version had no createdAt.
+    'updatedAt': FieldValue.serverTimestamp(),
+  });
 
   Future<void> reject(String id, String adminUid, String reason) => _col.doc(id).update({
-        'status': 'rejected',
-        'rejectionReason': reason,
-        'reviewedBy': adminUid,
-        'reviewedAt': FieldValue.serverTimestamp(),
-      });
+    'status': 'rejected',
+    'rejectionReason': reason,
+    'reviewedBy': adminUid,
+    'reviewedAt': FieldValue.serverTimestamp(),
+  });
 
-  Future<void> setFeatured(String id, bool featured) =>
-      _col.doc(id).update({'featured': featured});
+  Future<void> setFeatured(String id, bool featured) => _col.doc(id).update({'featured': featured});
 
   Future<void> grantVerification(String id, String adminUid) => _col.doc(id).update({
-        'verificationStatus': 'verified',
-        'verified': true,
-        'verificationNote': FieldValue.delete(),
-        'verifiedBy': adminUid,
-        'verifiedAt': FieldValue.serverTimestamp(),
-      });
+    'verificationStatus': 'verified',
+    'verified': true,
+    'verificationNote': FieldValue.delete(),
+    'verifiedBy': adminUid,
+    'verifiedAt': FieldValue.serverTimestamp(),
+  });
 
   Future<void> rejectVerification(String id, String adminUid, String note) => _col.doc(id).update({
-        'verificationStatus': 'rejected',
-        'verified': false,
-        'verificationNote': note,
-        'verifiedBy': adminUid,
-        'verifiedAt': FieldValue.serverTimestamp(),
-      });
+    'verificationStatus': 'rejected',
+    'verified': false,
+    'verificationNote': note,
+    'verifiedBy': adminUid,
+    'verifiedAt': FieldValue.serverTimestamp(),
+  });
 
   /// Gives first-version listings the fields the new app relies on.
   Future<void> backfillLegacy(Listing l) async {

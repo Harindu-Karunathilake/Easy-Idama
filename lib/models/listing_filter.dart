@@ -1,4 +1,5 @@
 import '../core/constants.dart';
+import '../core/formatters.dart';
 import 'listing.dart';
 
 enum ListingSort {
@@ -24,6 +25,7 @@ class ListingFilter {
     this.maxPerches,
     this.verifiedOnly = false,
     this.sort = ListingSort.newest,
+    this.purpose,
   });
 
   final String query;
@@ -36,30 +38,31 @@ class ListingFilter {
   final bool verifiedOnly;
   final ListingSort sort;
 
+  /// 'sale', 'rent' or 'lease' (ListingPurpose.key); null shows all.
+  final String? purpose;
+
   /// Number of filters set (excluding the keyword and sort) for the badge.
   int get activeCount => [
-        category,
-        district,
-        minPrice,
-        maxPrice,
-        minPerches,
-        maxPerches,
-        verifiedOnly ? true : null,
-      ].where((v) => v != null).length;
+    category,
+    district,
+    minPrice,
+    maxPrice,
+    minPerches,
+    maxPerches,
+    verifiedOnly ? true : null,
+    purpose,
+  ].where((v) => v != null).length;
 
   bool get isEmpty => query.trim().isEmpty && activeCount == 0;
 
   List<Listing> apply(Iterable<Listing> listings) {
-    final words = query
-        .toLowerCase()
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .toList();
+    final words = query.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
 
     final result = listings.where((l) {
       if (category != null && l.category != category) return false;
       if (district != null && l.district != district) return false;
       if (verifiedOnly && !l.isVerified) return false;
+      if (purpose != null && l.purpose.key != purpose) return false;
       if (minPrice != null && (l.price <= 0 || l.price < minPrice!)) return false;
       if (maxPrice != null && (l.price <= 0 || l.price > maxPrice!)) return false;
       if (minPerches != null || maxPerches != null) {
@@ -76,8 +79,7 @@ class ListingFilter {
       return true;
     }).toList();
 
-    int byDate(Listing a, Listing b) =>
-        (b.createdAt ?? DateTime(2000)).compareTo(a.createdAt ?? DateTime(2000));
+    int byDate(Listing a, Listing b) => (b.createdAt ?? DateTime(2000)).compareTo(a.createdAt ?? DateTime(2000));
 
     switch (sort) {
       case ListingSort.newest:
@@ -107,6 +109,7 @@ class ListingFilter {
     double? Function()? maxPerches,
     bool? verifiedOnly,
     ListingSort? sort,
+    String? Function()? purpose,
   }) {
     return ListingFilter(
       query: query ?? this.query,
@@ -118,10 +121,72 @@ class ListingFilter {
       maxPerches: maxPerches != null ? maxPerches() : this.maxPerches,
       verifiedOnly: verifiedOnly ?? this.verifiedOnly,
       sort: sort ?? this.sort,
+      purpose: purpose != null ? purpose() : this.purpose,
     );
   }
 
   ListingFilter cleared() => ListingFilter(query: query, sort: sort);
+
+  /// Stored in Users/{uid}/savedSearches/{id}.filter and matched by the
+  /// saved-search alert function (functions/src/growth.js matchesSearch).
+  Map<String, dynamic> toMap() => {
+    if (query.trim().isNotEmpty) 'query': query.trim(),
+    'category': ?category,
+    'district': ?district,
+    'purpose': ?purpose,
+    'minPrice': ?minPrice,
+    'maxPrice': ?maxPrice,
+    'minPerches': ?minPerches,
+    'maxPerches': ?maxPerches,
+    if (verifiedOnly) 'verifiedOnly': true,
+  };
+
+  factory ListingFilter.fromMap(Map<String, dynamic>? m) {
+    final d = m ?? const {};
+    double? n(Object? v) => v is num ? v.toDouble() : null;
+    String? s(Object? v) => v is String && v.trim().isNotEmpty ? v : null;
+    return ListingFilter(
+      query: s(d['query']) ?? '',
+      category: s(d['category']),
+      district: s(d['district']),
+      minPrice: n(d['minPrice']),
+      maxPrice: n(d['maxPrice']),
+      minPerches: n(d['minPerches']),
+      maxPerches: n(d['maxPerches']),
+      verifiedOnly: d['verifiedOnly'] == true,
+      purpose: s(d['purpose']),
+    );
+  }
+
+  /// "Land in Galle · up to Rs 10M · 10+ perches" for saved-search names.
+  String get summary {
+    final what = category ?? 'Property';
+    final forWhat = switch (purpose) {
+      'rent' => ' for rent',
+      'lease' => ' for lease',
+      _ => '',
+    };
+    final parts = <String>[district == null ? '$what$forWhat' : '$what$forWhat in $district'];
+    if (query.trim().isNotEmpty) parts.add('"${query.trim()}"');
+    if (minPrice != null && maxPrice != null) {
+      parts.add('${Fmt.priceShort(minPrice)} to ${Fmt.priceShort(maxPrice)}');
+    } else if (maxPrice != null) {
+      parts.add('up to ${Fmt.priceShort(maxPrice)}');
+    } else if (minPrice != null) {
+      parts.add('from ${Fmt.priceShort(minPrice)}');
+    }
+    if (minPerches != null && maxPerches != null) {
+      parts.add('${_n(minPerches!)}-${_n(maxPerches!)} perches');
+    } else if (minPerches != null) {
+      parts.add('${_n(minPerches!)}+ perches');
+    } else if (maxPerches != null) {
+      parts.add('up to ${_n(maxPerches!)} perches');
+    }
+    if (verifiedOnly) parts.add('verified only');
+    return parts.join(' · ');
+  }
+
+  static String _n(double v) => v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1);
 
   static const categories = ListingCategories.all;
 }

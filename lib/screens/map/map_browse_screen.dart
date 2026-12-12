@@ -5,9 +5,12 @@ import 'package:latlong2/latlong.dart';
 import '../../core/constants.dart';
 import '../../core/formatters.dart';
 import '../../core/ui.dart';
+import '../../l10n/l10n.dart';
 import '../../models/listing.dart';
+import '../../models/market.dart';
 import '../../services/listing_service.dart';
 import '../../services/location_service.dart';
+import '../../services/market_service.dart';
 import '../../widgets/common.dart';
 import '../../widgets/listing_card.dart';
 import 'map_widgets.dart';
@@ -30,6 +33,8 @@ class _MapBrowseScreenState extends State<MapBrowseScreen> {
   Listing? _selected;
   bool _loading = true;
   LatLng? _me;
+  bool _showLandmarks = false;
+  late final Stream<List<Landmark>> _landmarks = MarketService().watchLandmarks();
 
   @override
   void initState() {
@@ -83,6 +88,20 @@ class _MapBrowseScreenState extends State<MapBrowseScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_loading ? 'Map' : '${_listings.length} on the map'),
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: context.l10n.mapLayers,
+            icon: const Icon(Icons.layers_outlined),
+            onSelected: (v) => setState(() => _showLandmarks = !_showLandmarks),
+            itemBuilder: (_) => [
+              CheckedPopupMenuItem(
+                value: 'landmarks',
+                checked: _showLandmarks,
+                child: const Text('Landmarks (expressway exits, stations…)'),
+              ),
+            ],
+          ),
+        ],
       ),
       body: Stack(
         children: [
@@ -97,6 +116,21 @@ class _MapBrowseScreenState extends State<MapBrowseScreen> {
             ),
             children: [
               ...baseMapLayers(),
+              if (_showLandmarks)
+                StreamBuilder<List<Landmark>>(
+                  stream: _landmarks,
+                  builder: (context, snap) => MarkerLayer(
+                    markers: [
+                      for (final m in snap.data ?? const <Landmark>[])
+                        Marker(
+                          point: LatLng(m.lat, m.lng),
+                          width: 160,
+                          height: 44,
+                          child: LandmarkMarker(landmark: m),
+                        ),
+                    ],
+                  ),
+                ),
               MarkerLayer(
                 markers: [
                   for (final l in _listings)

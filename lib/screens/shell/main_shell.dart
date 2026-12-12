@@ -1,4 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+
+import '../../l10n/l10n.dart';
+
 import 'package:provider/provider.dart';
 
 import '../../services/chat_service.dart';
@@ -22,13 +25,7 @@ class _MainShellState extends State<MainShell> {
   int _index = 0;
   final _chatService = ChatService();
 
-  static const _pages = [
-    HomeScreen(),
-    SearchScreen(),
-    SizedBox.shrink(),
-    ChatsScreen(),
-    AccountScreen(),
-  ];
+  static const _pages = [HomeScreen(), SearchScreen(), SizedBox.shrink(), ChatsScreen(), AccountScreen()];
 
   Future<void> _onSelect(int i) async {
     if (i == 2) {
@@ -57,15 +54,15 @@ class _MainShellState extends State<MainShell> {
               selectedIndex: _index,
               onDestinationSelected: _onSelect,
               destinations: [
-                const NavigationDestination(
+                NavigationDestination(
                   icon: Icon(Icons.home_outlined),
                   selectedIcon: Icon(Icons.home_rounded),
-                  label: 'Home',
+                  label: context.l10n.navHome,
                 ),
-                const NavigationDestination(
+                NavigationDestination(
                   icon: Icon(Icons.search_rounded),
                   selectedIcon: Icon(Icons.manage_search_rounded),
-                  label: 'Search',
+                  label: context.l10n.navSearch,
                 ),
                 NavigationDestination(
                   // Laid out at the standard 24 px icon height so the label
@@ -85,7 +82,7 @@ class _MainShellState extends State<MainShell> {
                       ),
                     ),
                   ),
-                  label: 'Sell',
+                  label: context.l10n.navSell,
                 ),
                 NavigationDestination(
                   icon: Badge(
@@ -98,12 +95,12 @@ class _MainShellState extends State<MainShell> {
                     label: Text(unread > 99 ? '99+' : '$unread'),
                     child: const Icon(Icons.chat_bubble_rounded),
                   ),
-                  label: 'Chats',
+                  label: context.l10n.navChats,
                 ),
-                const NavigationDestination(
+                NavigationDestination(
                   icon: Icon(Icons.person_outline_rounded),
                   selectedIcon: Icon(Icons.person_rounded),
-                  label: 'Account',
+                  label: context.l10n.navAccount,
                 ),
               ],
             );
