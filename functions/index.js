@@ -38,6 +38,8 @@ const logger = require("firebase-functions/logger");
 const payhere = require("./src/payhere");
 const share = require("./src/share");
 const growth = require("./src/growth");
+const i18n = require("./src/i18n");
+const market = require("./src/market");
 
 initializeApp();
 const db = getFirestore();
@@ -123,15 +125,17 @@ function notifyUrl() {
  * Stores an in-app notification (optional) and sends a push to every device
  * the user is signed in on. Dead tokens are pruned.
  */
-async function notifyUser(uid, {title, body, type, data = {}, store = true}) {
+async function notifyUser(uid, {title, body, key, params, type, data = {}, store = true}) {
   if (!uid) return;
   const userRef = db.doc(`Users/${uid}`);
+  const user = (await userRef.get()).data();
+  // Translated messages use the language the user picked in the app.
+  if (key) ({title, body} = i18n.message(key, user && user.language, params));
   if (store) {
     await userRef.collection("notifications").add({
       title, body, type, data, read: false, createdAt: FieldValue.serverTimestamp(),
     });
   }
-  const user = (await userRef.get()).data();
   if (!user || user.notificationsEnabled === false) return;
   const tokens = Array.isArray(user.fcmTokens) ? user.fcmTokens.filter(Boolean) : [];
   if (tokens.length === 0) return;
@@ -371,6 +375,8 @@ exports.payhereNotify = onRequest(
 
     let paidListingId = null;
     let boosted = null;
+    let credited = null;
+    let deedCheck = null;
     await db.runTransaction(async (tx) => {
       const paymentSnap = await tx.get(paymentRef);
       if (!paymentSnap.exists) {
@@ -378,7 +384,7 @@ exports.payhereNotify = onRequest(
         return;
       }
       const payment = paymentSnap.data();
-      const listingRef = db.doc(`Listings/${payment.listingId}`);
+      const listingRef = db.doc(`Listings/${payment.listingId || "_none"}`);
       const listingSnap = await tx.get(listingRef);
 
       if (payment.status === "paid") return; // PayHere may retry; stay idempotent.
@@ -400,7 +406,23 @@ exports.payhereNotify = onRequest(
           return;
         }
         update.paidAt = FieldValue.serverTimestamp();
-        if (listingSnap.exists && payment.type === "listing_boost") {
+        if (payment.type === "boost_credits") {
+          tx.set(db.doc(`Users/${payment.userId}`), {boostCredits: FieldValue.increment(Number(payment.credits) || 0)},
+            {merge: true});
+          credited = {owner: payment.userId, credits: Number(payment.credits) || 0};
+        } else if (payment.type === "deed_check") {
+          tx.set(db.doc(`deedChecks/${orderId}`), {
+            userId: payment.userId,
+            listingId: payment.listingId,
+            listingName: listingSnap.exists ? listingSnap.get("name") : "",
+            note: payment.note || "",
+            amount: payment.amount,
+            status: "paid",
+            createdAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          deedCheck = {owner: payment.userId, name: listingSnap.exists ? listingSnap.get("name") : "", id: orderId};
+        } else if (listingSnap.exists && payment.type === "listing_boost") {
           const current = listingSnap.get("boostedUntil");
           const end = growth.boostEnd(current ? current.toDate() : null, new Date(), Number(payment.days) || 7);
           tx.update(listingRef, {featured: true, boostedUntil: Timestamp.fromDate(end)});
@@ -420,11 +442,28 @@ exports.payhereNotify = onRequest(
 
     if (boosted) {
       await notifyUser(boosted.owner, {
-        title: "Your listing is boosted",
-        body: `${truncate(boosted.name, 60)} is featured until ${boosted.end.toDateString().slice(4)}.`,
+        key: "listing_boosted",
+        params: {name: truncate(boosted.name, 60), date: boosted.end.toISOString().slice(0, 10)},
         type: "listing_boosted",
         data: {listingId: boosted.listingId},
       }).catch((e) => logger.warn("Boost notify failed", {error: e.message}));
+    }
+    if (credited) {
+      await notifyUser(credited.owner, {
+        key: "credits_added", params: {credits: credited.credits}, type: "credits_added", data: {},
+      }).catch((e) => logger.warn("Credits notify failed", {error: e.message}));
+    }
+    if (deedCheck) {
+      await Promise.all([
+        notifyUser(deedCheck.owner, {
+          key: "deed_check_paid", params: {name: truncate(deedCheck.name, 60)},
+          type: "deed_check", data: {deedCheckId: deedCheck.id},
+        }),
+        notifyAdmins({
+          title: "Document check booked", body: truncate(deedCheck.name, 100),
+          type: "admin_deed_check", data: {deedCheckId: deedCheck.id},
+        }),
+      ]).catch((e) => logger.warn("Deed check notify failed", {error: e.message}));
     }
     if (paidListingId) {
       await notifyAdmins({
@@ -514,7 +553,11 @@ async function recordEnquiry(message) {
 
 exports.onListingCreated = onDocumentCreated("Listings/{listingId}", async (event) => {
   const listing = event.data && event.data.data();
-  if (!listing || listing.status !== "pending") return;
+  if (!listing) return;
+  await checkDuplicatePhotos(event.params.listingId, listing)
+    .catch((e) => logger.warn("Photo check failed", {error: e.message}));
+  // Bulk uploads send one notice for the whole file instead.
+  if (listing.status !== "pending" || listing.bulkUpload === true) return;
   await notifyAdmins({
     title: "New listing to review",
     body: truncate(listing.name, 100),
@@ -532,16 +575,21 @@ exports.onListingUpdated = onDocumentUpdated("Listings/{listingId}", async (even
   const data = {listingId};
   const jobs = [];
 
+  if (JSON.stringify(before.imageUrls || []) !== JSON.stringify(after.imageUrls || [])) {
+    jobs.push(checkDuplicatePhotos(listingId, after)
+      .catch((e) => logger.warn("Photo check failed", {listingId, error: e.message})));
+  }
+
   if (before.status !== after.status) {
     if (after.status === "approved") {
       jobs.push(notifyUser(owner, {
-        title: "Your listing is live", body: `${name} is now visible to buyers.`,
+        key: "listing_approved", params: {name},
         type: "listing_approved", data,
       }));
     } else if (after.status === "rejected") {
       jobs.push(notifyUser(owner, {
-        title: "Your listing needs changes",
-        body: truncate(after.rejectionReason || `${name} was not approved.`, 140),
+        key: "listing_rejected",
+        params: {reason: truncate(after.rejectionReason || name, 140)},
         type: "listing_rejected", data,
       }));
     } else if (after.status === "pending" && before.status !== "pending") {
@@ -564,20 +612,18 @@ exports.onListingUpdated = onDocumentUpdated("Listings/{listingId}", async (even
   if (before.verificationStatus !== after.verificationStatus) {
     if (after.verificationStatus === "pending_review") {
       jobs.push(notifyUser(owner, {
-        title: "Payment received",
-        body: `We're reviewing the documents for ${name}.`,
+        key: "verification_pending", params: {name},
         type: "verification_pending", data,
       }));
     } else if (after.verificationStatus === "verified") {
       jobs.push(notifyUser(owner, {
-        title: "Listing verified",
-        body: `${name} now shows the verified badge.`,
+        key: "verification_approved", params: {name},
         type: "verification_approved", data,
       }));
     } else if (after.verificationStatus === "rejected") {
       jobs.push(notifyUser(owner, {
-        title: "Verification not approved",
-        body: truncate(after.verificationNote || "Please check your documents and try again.", 140),
+        key: "verification_rejected",
+        params: {reason: truncate(after.verificationNote || name, 140)},
         type: "verification_rejected", data,
       }));
     }
@@ -607,8 +653,8 @@ async function sendSavedSearchAlerts(listingId, listing) {
   }
   const price = Number(listing.price) > 0 ? ` · ${growth.formatLkr(listing.price)}` : "";
   await Promise.all([...users].map(([uid, searchName]) => notifyUser(uid, {
-    title: `New match for ${truncate(searchName, 40)}`,
-    body: `${truncate(listing.name, 80)}${price}`,
+    key: "saved_search",
+    params: {search: truncate(searchName, 40), name: truncate(listing.name, 80), price},
     type: "saved_search",
     data: {listingId},
   })));
@@ -621,8 +667,8 @@ async function sendPriceDropAlerts(listingId, listing, drop) {
   const uids = new Set(saved.docs.map((d) => d.ref.parent.parent.id));
   uids.delete(listing.userId);
   await Promise.all([...uids].map((uid) => notifyUser(uid, {
-    title: "Price drop on a saved listing",
-    body: `${truncate(listing.name, 60)}: ${growth.formatLkr(drop.from)} → ${growth.formatLkr(drop.to)}`,
+    key: "price_drop",
+    params: {name: truncate(listing.name, 60), from: growth.formatLkr(drop.from), to: growth.formatLkr(drop.to)},
     type: "price_drop",
     data: {listingId},
   })));
@@ -654,8 +700,14 @@ exports.onUserWritten = onDocumentWritten("Users/{uid}", async (event) => {
     await db.recursiveDelete(ref);
     return;
   }
-  const next = growth.publicProfileFromUser(after);
-  const before = event.data.before.exists ? growth.publicProfileFromUser(event.data.before.data()) : null;
+  let phoneVerified = false;
+  try {
+    phoneVerified = Boolean((await getAuth().getUser(uid)).phoneNumber);
+  } catch (_) {
+    // Deleted or emulator-only user: no badge.
+  }
+  const next = growth.publicProfileFromUser({...after, phoneVerified});
+  const before = event.data.before.exists ? growth.publicProfileFromUser({...event.data.before.data(), phoneVerified}) : null;
   if (before && growth.sameProfile(before, next)) {
     const current = await ref.get();
     if (current.exists && current.get("name")) return;
@@ -796,4 +848,399 @@ exports.listingPage = onRequest({invoker: "public", memory: "256MiB"}, async (re
   // Cached by the Hosting CDN for an hour; edits show up within that time.
   res.set("Cache-Control", "public, max-age=600, s-maxage=3600");
   res.status(200).type("html").send(html);
+});
+
+// ---------------------------------------------------------------------------
+// duplicate photos (a common sign of a fake listing)
+// ---------------------------------------------------------------------------
+
+/**
+ * Looks up the md5 of each photo in Storage (no download needed) and flags
+ * the listing when the same file is used by another seller's listing.
+ */
+async function checkDuplicatePhotos(listingId, listing) {
+  const urls = Array.isArray(listing.imageUrls) ? listing.imageUrls.slice(0, 10) : [];
+  const bucket = getStorage().bucket();
+  let duplicateOf = null;
+  for (const url of urls) {
+    const path = market.storagePathFromUrl(url);
+    if (!path) continue;
+    let md5;
+    try {
+      [{md5Hash: md5}] = await bucket.file(path).getMetadata();
+    } catch (_) {
+      continue;
+    }
+    if (!md5) continue;
+    const ref = db.doc(`photoHashes/${market.hashId(md5)}`);
+    const existing = await ref.get();
+    if (existing.exists && existing.get("userId") !== listing.userId) {
+      duplicateOf = existing.get("listingId");
+    } else if (!existing.exists) {
+      await ref.set({listingId, userId: listing.userId, createdAt: FieldValue.serverTimestamp()});
+    }
+  }
+  if (duplicateOf && listing.photoWarning !== true) {
+    await db.doc(`Listings/${listingId}`).update({photoWarning: true, photoDuplicateOf: duplicateOf});
+    await notifyAdmins({
+      title: "Possible copied photos",
+      body: `${truncate(listing.name, 60)} uses a photo from another seller's listing.`,
+      type: "admin_listing",
+      data: {listingId},
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// wanted requests
+// ---------------------------------------------------------------------------
+
+/** Tells sellers with a matching live listing that a buyer is looking. */
+exports.onWantedCreated = onDocumentCreated("wanted/{wantedId}", async (event) => {
+  const wanted = event.data && event.data.data();
+  if (!wanted || wanted.status !== "open") return;
+  const snap = await db.collection("Listings")
+    .where("status", "==", "approved")
+    .where("category", "==", wanted.category)
+    .where("district", "==", wanted.district)
+    .limit(200)
+    .get();
+  const owners = new Set();
+  for (const doc of snap.docs) {
+    const l = doc.data();
+    if (l.userId && l.userId !== wanted.userId && market.wantedMatches(wanted, l)) owners.add(l.userId);
+    if (owners.size >= 25) break;
+  }
+  const text = market.describeWanted(wanted);
+  await Promise.all([...owners].map((uid) => notifyUser(uid, {
+    key: "wanted_match", params: {wanted: text}, type: "wanted_match", data: {wantedId: event.params.wantedId},
+  }).catch((e) => logger.warn("Wanted notify failed", {uid, error: e.message}))));
+  await event.data.ref.update({notifiedSellers: owners.size});
+});
+
+// ---------------------------------------------------------------------------
+// market trends
+// ---------------------------------------------------------------------------
+
+async function refreshTrends() {
+  const snap = await db.collection("Listings")
+    .where("category", "==", "Land")
+    .where("status", "in", ["approved", "sold"])
+    .select("category", "status", "purpose", "price", "landSize", "landSizeUnit", "district", "createdAt")
+    .get();
+  const listings = snap.docs.map((d) => {
+    const l = d.data();
+    return {...l, createdAt: l.createdAt && l.createdAt.toDate ? l.createdAt.toDate() : null};
+  });
+  const districts = market.landTrends(listings);
+  await db.doc("stats/landTrends").set({districts, listings: listings.length, updatedAt: FieldValue.serverTimestamp()});
+  return Object.keys(districts).length;
+}
+
+exports.refreshTrends = onSchedule({schedule: "every day 03:00", timeZone: "Asia/Colombo"}, async () => {
+  await refreshTrends();
+});
+
+exports.adminRefreshTrends = onCall(async (request) => {
+  await requireAdmin(request);
+  return {districts: await refreshTrends()};
+});
+
+// ---------------------------------------------------------------------------
+// agent plans: boost credit packs, bulk upload, agency teams
+// ---------------------------------------------------------------------------
+
+async function publicConfig() {
+  return (await db.doc("config/public").get()).data() || {};
+}
+
+async function requireTrusted(request) {
+  const uid = requireAuth(request);
+  if (!isTrustedAccount(request.auth.token)) {
+    throw new HttpsError("failed-precondition", "Please verify your email address first.");
+  }
+  return uid;
+}
+
+function checkout(user, token, {orderId, items, amount, address, city, custom1, uid}) {
+  const [firstName, ...rest] = String(user.name || "EasyIdama User").trim().split(/\s+/);
+  return {
+    sandbox: PAYHERE_SANDBOX.value(),
+    merchant_id: PAYHERE_MERCHANT_ID.value(),
+    notify_url: notifyUrl(),
+    order_id: orderId,
+    items: truncate(items, 100),
+    amount: Number(amount),
+    currency: "LKR",
+    first_name: firstName || "EasyIdama",
+    last_name: rest.join(" ") || "User",
+    email: user.email || token.email || "",
+    phone: user.phone || token.phone_number || "",
+    address: truncate(address || "Sri Lanka", 100),
+    city: city || "Colombo",
+    country: "Sri Lanka",
+    custom_1: custom1 || "",
+    custom_2: uid,
+  };
+}
+
+/** Starts a payment for a pack of boost credits (one credit = 7 days). */
+exports.createCreditsPayment = onCall(async (request) => {
+  const uid = await requireTrusted(request);
+  const credits = Number(request.data && request.data.credits);
+  const pack = market.creditPacks((await publicConfig()).creditPacks).find((p) => p.credits === credits);
+  if (!pack) throw new HttpsError("invalid-argument", "Choose one of the credit packs.");
+  const user = (await db.doc(`Users/${uid}`).get()).data() || {};
+  const amount = payhere.formatAmount(pack.priceLkr);
+  const orderId = `CRD-${Date.now().toString(36).toUpperCase()}-${uid.slice(0, 6)}`;
+  await db.doc(`payments/${orderId}`).set({
+    orderId, type: "boost_credits", userId: uid, credits: pack.credits,
+    amount: Number(amount), currency: "LKR", status: "created",
+    sandbox: PAYHERE_SANDBOX.value(), createdAt: FieldValue.serverTimestamp(),
+  });
+  return checkout(user, request.auth.token, {
+    orderId, items: `${pack.credits} boost credits`, amount, custom1: "credits", uid,
+  });
+});
+
+/** Spends one credit to boost a live listing for 7 more days. */
+exports.useBoostCredit = onCall(async (request) => {
+  const uid = await requireTrusted(request);
+  const listingId = requireId(request.data && request.data.listingId, "listing");
+  const userRef = db.doc(`Users/${uid}`);
+  const listingRef = db.doc(`Listings/${listingId}`);
+  const end = await db.runTransaction(async (tx) => {
+    const [userSnap, listingSnap] = await Promise.all([tx.get(userRef), tx.get(listingRef)]);
+    if (!listingSnap.exists) throw new HttpsError("not-found", "Listing not found.");
+    const listing = listingSnap.data();
+    if (listing.userId !== uid) throw new HttpsError("permission-denied", "You can only boost your own listings.");
+    if (listing.status !== "approved") throw new HttpsError("failed-precondition", "Only live listings can be boosted.");
+    if ((Number(userSnap.get("boostCredits")) || 0) < 1) {
+      throw new HttpsError("failed-precondition", "You have no boost credits left.");
+    }
+    const current = listing.boostedUntil;
+    const until = growth.boostEnd(current ? current.toDate() : null, new Date(), market.CREDIT_DAYS);
+    tx.update(userRef, {boostCredits: FieldValue.increment(-1)});
+    tx.update(listingRef, {featured: true, boostedUntil: Timestamp.fromDate(until)});
+    return until;
+  });
+  return {boostedUntil: end.toISOString()};
+});
+
+/**
+ * Creates up to 50 listings from spreadsheet rows (agents only). They go to
+ * review like any other listing; admins get one notice for the whole file.
+ */
+exports.bulkCreateListings = onCall({timeoutSeconds: 120}, async (request) => {
+  const uid = await requireTrusted(request);
+  const user = (await db.doc(`Users/${uid}`).get()).data() || {};
+  if (user.isAgent !== true) {
+    throw new HttpsError("permission-denied", "Turn on the agent profile in Edit profile to upload in bulk.");
+  }
+  if (user.status === "suspended") throw new HttpsError("permission-denied", "This account is suspended.");
+  const rows = Array.isArray(request.data && request.data.rows) ? request.data.rows : [];
+  if (!rows.length || rows.length > 50) throw new HttpsError("invalid-argument", "Upload between 1 and 50 rows.");
+  const owner = {uid, name: user.name, photoUrl: user.profileImageUrl || null};
+  const batch = db.batch();
+  const errors = [];
+  let created = 0;
+  rows.forEach((row, i) => {
+    try {
+      const listing = market.listingFromRow(row, owner);
+      batch.set(db.collection("Listings").doc(), {
+        ...listing, bulkUpload: true,
+        createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+      });
+      created++;
+    } catch (e) {
+      errors.push({row: i + 1, error: e.message});
+    }
+  });
+  if (created) {
+    await batch.commit();
+    await notifyAdmins({
+      title: "Bulk upload to review",
+      body: `${truncate(user.name || "An agent", 40)} uploaded ${created} listings.`,
+      type: "admin_listing",
+      data: {},
+    }).catch((e) => logger.warn("Admin notify failed", {error: e.message}));
+  }
+  return {created, errors};
+});
+
+/** An agent starts an agency team and becomes its owner. */
+exports.createAgency = onCall(async (request) => {
+  const uid = await requireTrusted(request);
+  const name = String((request.data && request.data.name) || "").trim().slice(0, 80);
+  if (name.length < 2) throw new HttpsError("invalid-argument", "Enter the agency name.");
+  const userRef = db.doc(`Users/${uid}`);
+  const user = (await userRef.get()).data() || {};
+  if (user.agencyId) throw new HttpsError("failed-precondition", "You're already in an agency team.");
+  const ref = db.collection("agencies").doc();
+  await db.batch()
+    .set(ref, {name, ownerId: uid, memberIds: [uid], createdAt: FieldValue.serverTimestamp()})
+    .update(userRef, {agencyId: ref.id, isAgent: true, agencyName: name})
+    .commit();
+  return {agencyId: ref.id};
+});
+
+/** The agency owner adds an agent by the email they signed up with. */
+exports.addAgencyMember = onCall(async (request) => {
+  const uid = await requireTrusted(request);
+  const email = String((request.data && request.data.email) || "").trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpsError("invalid-argument", "Enter a valid email.");
+  const owner = (await db.doc(`Users/${uid}`).get()).data() || {};
+  const agencyRef = owner.agencyId ? db.doc(`agencies/${owner.agencyId}`) : null;
+  const agency = agencyRef ? (await agencyRef.get()).data() : null;
+  if (!agency || agency.ownerId !== uid) throw new HttpsError("permission-denied", "Only the agency owner can add agents.");
+  if ((agency.memberIds || []).length >= 50) throw new HttpsError("resource-exhausted", "A team can have up to 50 agents.");
+  let member;
+  try {
+    member = await getAuth().getUserByEmail(email);
+  } catch (_) {
+    throw new HttpsError("not-found", "No Easy Idama account uses that email. Ask them to sign up first.");
+  }
+  const memberRef = db.doc(`Users/${member.uid}`);
+  const memberDoc = (await memberRef.get()).data();
+  if (!memberDoc) throw new HttpsError("not-found", "That account hasn't finished signing up.");
+  if (memberDoc.agencyId && memberDoc.agencyId !== agencyRef.id) {
+    throw new HttpsError("failed-precondition", "That agent is already in another agency team.");
+  }
+  await db.batch()
+    .update(agencyRef, {memberIds: FieldValue.arrayUnion(member.uid)})
+    .update(memberRef, {agencyId: agencyRef.id, isAgent: true, agencyName: agency.name})
+    .commit();
+  await notifyUser(member.uid, {
+    key: "agency_added", params: {agency: agency.name}, type: "agency_added", data: {agencyId: agencyRef.id},
+  }).catch((e) => logger.warn("Agency notify failed", {error: e.message}));
+  return {uid: member.uid};
+});
+
+/** The owner removes an agent, or an agent leaves. The owner can't leave. */
+exports.removeAgencyMember = onCall(async (request) => {
+  const uid = await requireTrusted(request);
+  const target = requireId((request.data && request.data.uid) || uid, "user");
+  const me = (await db.doc(`Users/${uid}`).get()).data() || {};
+  if (!me.agencyId) throw new HttpsError("failed-precondition", "You're not in an agency team.");
+  const agencyRef = db.doc(`agencies/${me.agencyId}`);
+  const agency = (await agencyRef.get()).data() || {};
+  if (target !== uid && agency.ownerId !== uid) throw new HttpsError("permission-denied", "Only the owner can remove agents.");
+  if (target === agency.ownerId) throw new HttpsError("failed-precondition", "The owner can't leave the team.");
+  if (!(agency.memberIds || []).includes(target)) throw new HttpsError("not-found", "That agent isn't in your team.");
+  await db.batch()
+    .update(agencyRef, {memberIds: FieldValue.arrayRemove(target)})
+    .update(db.doc(`Users/${target}`), {agencyId: FieldValue.delete()})
+    .commit();
+  return {ok: true};
+});
+
+// ---------------------------------------------------------------------------
+// paid document (deed) checks by a lawyer
+// ---------------------------------------------------------------------------
+
+exports.createDeedCheckPayment = onCall(async (request) => {
+  const uid = await requireTrusted(request);
+  const listingId = requireId(request.data && request.data.listingId, "listing");
+  const note = String((request.data && request.data.note) || "").trim().slice(0, 1000);
+  const listingSnap = await db.doc(`Listings/${listingId}`).get();
+  if (!listingSnap.exists || !share.PUBLIC_STATUSES.has(listingSnap.get("status"))) {
+    throw new HttpsError("not-found", "Listing not found.");
+  }
+  const listing = listingSnap.data();
+  const user = (await db.doc(`Users/${uid}`).get()).data() || {};
+  const fee = market.deedCheckFee((await publicConfig()).deedCheckFeeLkr);
+  const amount = payhere.formatAmount(fee);
+  const orderId = `DCK-${Date.now().toString(36).toUpperCase()}-${listingId.slice(0, 6)}`;
+  await db.doc(`payments/${orderId}`).set({
+    orderId, type: "deed_check", userId: uid, listingId, note,
+    amount: Number(amount), currency: "LKR", status: "created",
+    sandbox: PAYHERE_SANDBOX.value(), createdAt: FieldValue.serverTimestamp(),
+  });
+  return checkout(user, request.auth.token, {
+    orderId, items: `Document check: ${listing.name}`, amount,
+    address: listing.location, city: listing.district, custom1: listingId, uid,
+  });
+});
+
+/** Admins move a check along (assigned, in progress, completed). */
+exports.onDeedCheckUpdated = onDocumentUpdated("deedChecks/{id}", async (event) => {
+  const before = event.data.before.data() || {};
+  const after = event.data.after.data() || {};
+  if (before.status === after.status) return;
+  await notifyUser(after.userId, {
+    key: "deed_check_updated",
+    params: {name: truncate(after.listingName, 60), status: market.deedCheckStatusLabel(after.status)},
+    type: "deed_check",
+    data: {deedCheckId: event.params.id},
+  });
+});
+
+// ---------------------------------------------------------------------------
+// public website: browse pages and sitemap
+// ---------------------------------------------------------------------------
+
+/**
+ * GET /browse, /browse/<district>, /browse/<district>/<type>,
+ * /browse/<type>: server-rendered lists of live listings for search engines
+ * and people without the app.
+ */
+exports.browsePage = onRequest({invoker: "public", memory: "256MiB"}, async (req, res) => {
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    res.status(405).send("Method Not Allowed");
+    return;
+  }
+  const base = SHARE_BASE_URL.value().replace(/\/+$/, "");
+  const filter = market.browseFilter(req.path, market.DISTRICTS);
+  if (!filter) {
+    res.status(404).type("html").send(share.renderNotFoundPage({homeUrl: base, storeUrl: PLAY_STORE_URL}));
+    return;
+  }
+  let query = db.collection("Listings").where("status", "==", "approved");
+  if (filter.district) query = query.where("district", "==", filter.district);
+  if (filter.category) query = query.where("category", "==", filter.category);
+  let snap;
+  try {
+    snap = await query.orderBy("createdAt", "desc").limit(60).get();
+  } catch (err) {
+    logger.error("browsePage read failed", {err: err.message});
+    res.status(500).send("Something went wrong. Please try again.");
+    return;
+  }
+  const cards = snap.docs.map((d) => share.listingCard(d.id, d.data()));
+  const what = filter.category ? `${filter.category === "Land" ? "Land" : `${filter.category}s`}` : "Property";
+  const where = filter.district ? ` in ${filter.district}` : " in Sri Lanka";
+  const path = (d, c) => `/browse${d ? `/${market.slugify(d)}` : ""}${c ? `/${market.slugify(c)}` : ""}`;
+  const navLinks = [
+    {label: "All types", href: path(filter.district, null), on: !filter.category},
+    ...market.CATEGORIES.map((c) => ({label: c, href: path(filter.district, c), on: filter.category === c})),
+    {label: "All districts", href: path(null, filter.category), on: !filter.district},
+    ...market.DISTRICTS.map((d) => ({label: d, href: path(d, filter.category), on: filter.district === d})),
+  ];
+  const html = share.renderBrowsePage({
+    heading: `${what} for sale and rent${where}`,
+    intro: `${cards.length} live listings${where} on Easy Idama. Verified deeds, direct chat with sellers.`,
+    cards,
+    navLinks,
+    pageUrl: `${base}${path(filter.district, filter.category)}`,
+    storeUrl: PLAY_STORE_URL,
+  });
+  res.set("Cache-Control", "public, max-age=600, s-maxage=3600");
+  res.status(200).type("html").send(html);
+});
+
+exports.sitemap = onRequest({invoker: "public", memory: "256MiB"}, async (req, res) => {
+  const base = SHARE_BASE_URL.value().replace(/\/+$/, "");
+  const entries = [{path: "/browse"}];
+  for (const d of market.DISTRICTS) {
+    entries.push({path: `/browse/${market.slugify(d)}`});
+    for (const c of market.CATEGORIES) entries.push({path: `/browse/${market.slugify(d)}/${market.slugify(c)}`});
+  }
+  const snap = await db.collection("Listings").where("status", "==", "approved")
+    .select("updatedAt").limit(5000).get();
+  for (const doc of snap.docs) {
+    const updated = doc.get("updatedAt");
+    entries.push({path: `/l/${doc.id}`, lastmod: updated && updated.toDate ? updated.toDate().toISOString().slice(0, 10) : null});
+  }
+  res.set("Cache-Control", "public, max-age=3600, s-maxage=21600");
+  res.status(200).type("application/xml").send(market.sitemapXml(base, entries));
 });

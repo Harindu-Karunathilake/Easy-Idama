@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/app_user.dart';
 import '../models/chat.dart';
+import '../services/analytics.dart';
 import '../services/auth_service.dart';
 import '../services/notification_service.dart';
 import '../services/user_service.dart';
@@ -63,6 +64,7 @@ class Session extends ChangeNotifier {
     final switched = user?.uid != _user?.uid;
     _user = user;
     if (switched) {
+      unawaited(Analytics.setUser(user?.uid));
       await _profileSub?.cancel();
       _profile = null;
       if (user == null) {

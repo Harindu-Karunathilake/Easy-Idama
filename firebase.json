@@ -18,6 +18,27 @@
           "functionId": "listingPage",
           "region": "asia-south1"
         }
+      },
+      {
+        "source": "/browse",
+        "function": {
+          "functionId": "browsePage",
+          "region": "asia-south1"
+        }
+      },
+      {
+        "source": "/browse/**",
+        "function": {
+          "functionId": "browsePage",
+          "region": "asia-south1"
+        }
+      },
+      {
+        "source": "/sitemap.xml",
+        "function": {
+          "functionId": "sitemap",
+          "region": "asia-south1"
+        }
       }
     ]
   },

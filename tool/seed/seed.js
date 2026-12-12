@@ -144,6 +144,28 @@ const listings = [
     features: ['Main road', 'Two floors', 'Rented'],
     description: 'Two-floor commercial building on a busy corner, currently rented to two tenants.',
   },
+  {
+    id: 'demo-annex-rent', owner: 'dilani', photos: ['house-negombo'], featured: false, verified: false, age: 2,
+    purpose: 'rent', pricePeriod: 'month',
+    name: 'Furnished annex for rent, Nugegoda', category: 'House', price: 85000, negotiable: false,
+    size: 6, unit: 'perches', district: 'Colombo', location: 'Nugegoda', geo: [6.8649, 79.8997],
+    features: ['Furnished', 'Separate entrance', 'Parking'],
+    description: 'Two-room furnished annex with a separate entrance, 5 minutes from Nugegoda junction. Six months advance is not required; one month deposit.',
+  },
+  {
+    id: 'demo-plot-block', owner: 'kasun', photos: ['land-kandy-hills'], featured: false, verified: false, age: 4,
+    name: 'Plots from a 60-perch block, Kundasale', category: 'Land', price: 3000000, negotiable: true,
+    size: 60, unit: 'perches', district: 'Kandy', location: 'Kundasale', geo: [7.2797, 80.6838],
+    features: ['Clear deed', 'Motorable road', 'Electricity'],
+    plots: [
+      { label: 'Lot 1', perches: 10, price: 3000000 },
+      { label: 'Lot 2', perches: 10, price: 3200000 },
+      { label: 'Lot 3', perches: 12, price: 3800000 },
+      { label: 'Lot 4', perches: 15, price: 4500000 },
+    ],
+    soldPlots: ['Lot 1'],
+    description: 'A 60-perch block divided into four lots with a 15-foot access road and an approved survey plan.',
+  },
 ];
 
 async function uploadPhoto(owner, listingId, name) {
@@ -200,6 +222,8 @@ async function main() {
       userId: owner.uid, ownerName: owner.name, ownerPhotoUrl: null, contactPhone: owner.phone,
       status: l.status || 'approved', verificationStatus: l.verified ? 'verified' : 'none',
       featured: l.featured, createdAt: daysAgo(l.age, 3), updatedAt: daysAgo(l.age, 3),
+      purpose: l.purpose || 'sale', pricePeriod: l.pricePeriod || 'total',
+      plots: l.plots || [], ...(l.soldPlots ? { soldPlots: l.soldPlots } : {}),
     });
     console.log(`listing ${l.id} (${imageUrls.length} photo${imageUrls.length === 1 ? '' : 's'})`);
   }
@@ -269,6 +293,43 @@ async function main() {
       type, title, body, read, data, createdAt: Timestamp.fromDate(new Date(Date.now() - hoursAgo * 3600 * 1000)),
     });
   }
+
+  // Buyers looking for property.
+  const wanted = [
+    [users.ruwan, 'Land', 'Kandy', 'sale', 6000000, 15, 'Looking for a quiet block for a family home.', 1],
+    [users.dilani, 'House', 'Galle', 'rent', 120000, null, 'Near the beach, from January.', 3],
+    [users.amaya, 'Apartment', 'Colombo', 'sale', 40000000, null, '', 6],
+  ];
+  for (const [u, category, district, purpose, maxPrice, minPerches, note, age] of wanted) {
+    await db.collection('wanted').add({
+      userId: u.uid, userName: u.name, category, district, purpose, maxPrice, minPerches, note,
+      status: 'open', notifiedSellers: 1, createdAt: daysAgo(age),
+    });
+  }
+
+  // Map landmarks.
+  const landmarks = [
+    ['Kadawatha interchange', 'expressway', 7.0013, 79.9533],
+    ['Kandy railway station', 'railway', 7.2903, 80.6326],
+    ['Teaching Hospital Kandy', 'hospital', 7.2869, 80.6312],
+    ['Galle interchange (Pinnaduwa)', 'expressway', 6.0711, 80.2511],
+    ['Kottawa interchange', 'expressway', 6.8410, 79.9650],
+  ];
+  for (const [name, type, lat, lng] of landmarks) await db.collection('landmarks').add({ name, type, lat, lng });
+
+  // Market trends (normally computed nightly by refreshTrends).
+  const month = (back) => {
+    const d = new Date();
+    d.setUTCDate(1);
+    d.setUTCMonth(d.getUTCMonth() - back);
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  };
+  const series = (start, step) => Object.fromEntries(
+    [5, 4, 3, 2, 1, 0].map((back, i) => [month(back), { median: Math.round(start * (1 + step * i)), count: 3 + i }]));
+  await db.doc('stats/landTrends').set({
+    districts: { Kandy: series(210000, 0.015), Galle: series(380000, 0.02), Colombo: series(1450000, 0.01) },
+    listings: 42, updatedAt: Timestamp.now(),
+  });
 
   console.log(`\nSeeded ${listings.length} listings. Sign in as ${a.email} / ${PASSWORD}`);
 }

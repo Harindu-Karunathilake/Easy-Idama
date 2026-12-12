@@ -83,7 +83,9 @@ test("publicProfileFromUser keeps only public fields", () => {
     name: "  Amaya Perera ", email: "secret@example.com", phone: "0771234567",
     profileImageUrl: "https://x/y.jpg", isAgent: false, agencyName: "Ignored", bio: "Hi",
   });
-  assert.deepEqual(Object.keys(p).sort(), ["agencyName", "bio", "isAgent", "joinedAt", "name", "photoUrl"]);
+  assert.deepEqual(Object.keys(p).sort(), [
+    "agencyId", "agencyName", "bio", "isAgent", "joinedAt", "name", "phoneVerified", "photoUrl",
+  ]);
   assert.equal(p.name, "Amaya Perera");
   assert.equal(p.agencyName, "");
   assert.equal(g.publicProfileFromUser({isAgent: true, agencyName: "Lanka Homes"}).agencyName, "Lanka Homes");

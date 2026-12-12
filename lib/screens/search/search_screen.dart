@@ -10,6 +10,7 @@ import '../../widgets/common.dart';
 import '../../widgets/listing_card.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
+import '../../services/analytics.dart';
 import '../../l10n/l10n.dart';
 import '../account/saved_searches_screen.dart';
 import '../map/map_browse_screen.dart';
@@ -66,6 +67,7 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _remember(String q) async {
     final term = q.trim();
     if (term.length < 2) return;
+    Analytics.search(term, category: _filter.category, district: _filter.district);
     final next = [term, ..._history.where((h) => h.toLowerCase() != term.toLowerCase())].take(8).toList();
     setState(() => _history = next);
     final prefs = await SharedPreferences.getInstance();
@@ -296,6 +298,11 @@ class _ActiveFilters extends StatelessWidget {
           () => onChanged(filter.copyWith(minPerches: () => null, maxPerches: () => null)),
         ),
       if (filter.verifiedOnly) _chip('Verified', () => onChanged(filter.copyWith(verifiedOnly: false))),
+      if (filter.purpose != null)
+        _chip(
+          ListingPurpose.parse(filter.purpose).label,
+          () => onChanged(filter.copyWith(purpose: () => null)),
+        ),
     ];
     return SizedBox(
       height: 44,

@@ -39,6 +39,7 @@ function matchesSearch(filter, listing) {
   if (f.category && l.category !== f.category) return false;
   if (f.district && l.district !== f.district) return false;
   if (f.verifiedOnly === true && l.verificationStatus !== "verified") return false;
+  if (f.purpose && (l.purpose || "sale") !== f.purpose) return false;
 
   const price = Number(l.price) || 0;
   const minPrice = num(f.minPrice);
@@ -131,11 +132,13 @@ function publicProfileFromUser(user) {
     agencyName: isAgent ? clip(u.agencyName, 80) : "",
     bio: clip(u.bio, 500),
     joinedAt: u.createdAt || null,
+    phoneVerified: u.phoneVerified === true,
+    agencyId: typeof u.agencyId === "string" && u.agencyId ? u.agencyId : null,
   };
 }
 
 function sameProfile(a, b) {
-  const keys = ["name", "photoUrl", "isAgent", "agencyName", "bio"];
+  const keys = ["name", "photoUrl", "isAgent", "agencyName", "bio", "phoneVerified", "agencyId"];
   return keys.every((k) => (a || {})[k] === (b || {})[k]);
 }
 
@@ -165,6 +168,7 @@ function replyMinutes(previous, current) {
 
 module.exports = {
   toPerches,
+  num,
   matchesSearch,
   becameLive,
   priceDrop,

@@ -83,7 +83,9 @@ function listingCard(id, d) {
   const category = str(d.category) || "Land";
   const currency = str(d.currency) || "LKR";
   const unit = str(d.landSizeUnit) || "perches";
-  const price = formatPrice(d.price, currency);
+  const period = {month: " / month", year: " / year"}[d.pricePeriod] || "";
+  const price = formatPrice(d.price, currency) + (num(d.price) > 0 ? period : "");
+  const purpose = {rent: "For rent", lease: "For lease"}[d.purpose] || "";
   const size = formatSize(d.landSize, unit);
   const place = [str(d.location), str(d.district)].filter(Boolean).join(", ");
   const verified = d.verificationStatus === "verified";
@@ -101,7 +103,7 @@ function listingCard(id, d) {
   // "Land · 20 perches · Gurudeniya, Kandy · ✓ Verified · Negotiable ·
   //  Clear deed, Electricity, Motorable road"
   const facts = [
-    category,
+    purpose ? `${category} ${purpose.toLowerCase()}` : category,
     size,
     place,
     verified ? "✓ Verified" : "",
@@ -120,6 +122,7 @@ function listingCard(id, d) {
     price,
     pricePerPerch: pricePerPerch(d.price, d.landSize, unit, currency),
     category,
+    purpose,
     size,
     place,
     verified,
@@ -279,7 +282,43 @@ function listingIdFromPath(path) {
   return m ? m[1] : null;
 }
 
+const BROWSE_STYLE = `
+main.wide{max-width:960px;padding:20px}
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+.nav a{padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--text);text-decoration:none;font-size:14px}
+.nav a.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.card{display:block;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;text-decoration:none;color:var(--text)}
+.card img{width:100%;aspect-ratio:16/10;object-fit:cover;display:block;background:#dfe5ec}
+.card div{padding:12px 14px}.card b{color:var(--price);font-size:17px}.card p{margin:4px 0 0;font-size:14px}.card small{color:var(--muted)}
+`;
+
+/**
+ * A browse page (/browse/kandy/land) listing live properties as cards, with
+ * links to other districts and types so search engines can crawl them all.
+ */
+function renderBrowsePage({heading, intro, cards, navLinks, pageUrl, storeUrl, siteName = "Easy Idama"}) {
+  const items = cards.map((c) => `<a class="card" href="/l/${esc(c.id)}">
+${c.image ? `<img src="${esc(c.image)}" alt="${esc(c.title)}" loading="lazy">` : ""}
+<div><b>${esc(c.price)}</b><p>${esc(c.title)}</p><small>${esc([c.purpose, c.size, c.place].filter(Boolean).join(" · "))}</small></div></a>`).join("\n");
+  const nav = navLinks.map((l) => `<a href="${esc(l.href)}"${l.on ? " class=\"on\"" : ""}>${esc(l.label)}</a>`).join("");
+  const title = `${heading} | ${siteName}`;
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)}</title><meta name="description" content="${esc(intro)}">
+<link rel="canonical" href="${esc(pageUrl)}">
+<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(intro)}">
+<meta property="og:url" content="${esc(pageUrl)}"><meta property="og:site_name" content="${esc(siteName)}">
+<style>${STYLE}${BROWSE_STYLE}</style></head>
+<body><main class="wide"><h1>${esc(heading)}</h1><p class="place">${esc(intro)}</p>
+<nav class="nav">${nav}</nav>
+${cards.length ? `<section class="grid">${items}</section>` : "<p>No live listings here yet. Check back soon.</p>"}
+<p style="margin-top:24px"><a class="btn primary" href="${esc(storeUrl)}">Get the ${esc(siteName)} app</a></p>
+<p class="foot">${esc(siteName)} · Property in Sri Lanka</p></main></body></html>`;
+}
+
 module.exports = {
+  renderBrowsePage,
   PUBLIC_STATUSES,
   formatPrice,
   formatSize,

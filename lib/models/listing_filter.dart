@@ -25,6 +25,7 @@ class ListingFilter {
     this.maxPerches,
     this.verifiedOnly = false,
     this.sort = ListingSort.newest,
+    this.purpose,
   });
 
   final String query;
@@ -37,6 +38,9 @@ class ListingFilter {
   final bool verifiedOnly;
   final ListingSort sort;
 
+  /// 'sale', 'rent' or 'lease' (ListingPurpose.key); null shows all.
+  final String? purpose;
+
   /// Number of filters set (excluding the keyword and sort) for the badge.
   int get activeCount => [
     category,
@@ -46,6 +50,7 @@ class ListingFilter {
     minPerches,
     maxPerches,
     verifiedOnly ? true : null,
+    purpose,
   ].where((v) => v != null).length;
 
   bool get isEmpty => query.trim().isEmpty && activeCount == 0;
@@ -57,6 +62,7 @@ class ListingFilter {
       if (category != null && l.category != category) return false;
       if (district != null && l.district != district) return false;
       if (verifiedOnly && !l.isVerified) return false;
+      if (purpose != null && l.purpose.key != purpose) return false;
       if (minPrice != null && (l.price <= 0 || l.price < minPrice!)) return false;
       if (maxPrice != null && (l.price <= 0 || l.price > maxPrice!)) return false;
       if (minPerches != null || maxPerches != null) {
@@ -103,6 +109,7 @@ class ListingFilter {
     double? Function()? maxPerches,
     bool? verifiedOnly,
     ListingSort? sort,
+    String? Function()? purpose,
   }) {
     return ListingFilter(
       query: query ?? this.query,
@@ -114,6 +121,7 @@ class ListingFilter {
       maxPerches: maxPerches != null ? maxPerches() : this.maxPerches,
       verifiedOnly: verifiedOnly ?? this.verifiedOnly,
       sort: sort ?? this.sort,
+      purpose: purpose != null ? purpose() : this.purpose,
     );
   }
 
@@ -125,6 +133,7 @@ class ListingFilter {
     if (query.trim().isNotEmpty) 'query': query.trim(),
     'category': ?category,
     'district': ?district,
+    'purpose': ?purpose,
     'minPrice': ?minPrice,
     'maxPrice': ?maxPrice,
     'minPerches': ?minPerches,
@@ -145,13 +154,19 @@ class ListingFilter {
       minPerches: n(d['minPerches']),
       maxPerches: n(d['maxPerches']),
       verifiedOnly: d['verifiedOnly'] == true,
+      purpose: s(d['purpose']),
     );
   }
 
   /// "Land in Galle · up to Rs 10M · 10+ perches" for saved-search names.
   String get summary {
     final what = category ?? 'Property';
-    final parts = <String>[district == null ? what : '$what in $district'];
+    final forWhat = switch (purpose) {
+      'rent' => ' for rent',
+      'lease' => ' for lease',
+      _ => '',
+    };
+    final parts = <String>[district == null ? '$what$forWhat' : '$what$forWhat in $district'];
     if (query.trim().isNotEmpty) parts.add('"${query.trim()}"');
     if (minPrice != null && maxPrice != null) {
       parts.add('${Fmt.priceShort(minPrice)} to ${Fmt.priceShort(maxPrice)}');

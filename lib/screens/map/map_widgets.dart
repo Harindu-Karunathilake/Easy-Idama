@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 
 import '../../config/app_config.dart';
 import '../../core/theme.dart';
+import '../../models/market.dart';
 
 /// OpenStreetMap tiles with the attribution OSM requires.
 List<Widget> baseMapLayers() => [
@@ -72,4 +73,42 @@ class _Pointer extends CustomPainter {
 
   @override
   bool shouldRepaint(_Pointer old) => old.color != color;
+}
+
+/// Small labelled icon for a landmark on the map's landmarks layer.
+class LandmarkMarker extends StatelessWidget {
+  const LandmarkMarker({super.key, required this.landmark});
+
+  final Landmark landmark;
+
+  static IconData iconFor(String type) => switch (type) {
+    'expressway' => Icons.add_road_rounded,
+    'railway' => Icons.train_rounded,
+    'hospital' => Icons.local_hospital_rounded,
+    'school' => Icons.school_rounded,
+    _ => Icons.location_city_rounded,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Tooltip(
+      message: landmark.name,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CircleAvatar(
+            radius: 12,
+            backgroundColor: theme.colorScheme.tertiary,
+            child: Icon(iconFor(landmark.type), size: 14, color: theme.colorScheme.onTertiary),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            color: theme.colorScheme.surface.withValues(alpha: 0.85),
+            child: Text(landmark.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelSmall),
+          ),
+        ],
+      ),
+    );
+  }
 }

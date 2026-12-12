@@ -11,6 +11,7 @@ class PublicProfile {
     this.isAgent = false,
     this.agencyName = '',
     this.bio = '',
+    this.phoneVerified = false,
     this.joinedAt,
     this.ratingCount = 0,
     this.ratingAverage = 0,
@@ -24,6 +25,9 @@ class PublicProfile {
   final bool isAgent;
   final String agencyName;
   final String bio;
+
+  /// The account signed in with a phone number (checked by Firebase Auth).
+  final bool phoneVerified;
   final DateTime? joinedAt;
   final int ratingCount;
   final double ratingAverage;
@@ -55,6 +59,7 @@ class PublicProfile {
       isAgent: d['isAgent'] == true,
       agencyName: (d['agencyName'] as String?) ?? '',
       bio: (d['bio'] as String?) ?? '',
+      phoneVerified: d['phoneVerified'] == true,
       joinedAt: joined is Timestamp ? joined.toDate() : null,
       ratingCount: (d['ratingCount'] as num?)?.toInt() ?? 0,
       ratingAverage: (d['ratingAverage'] as num?)?.toDouble() ?? 0,
