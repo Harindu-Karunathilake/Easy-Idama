@@ -19,6 +19,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final Session _session = context.read<Session>();
   late final _name = TextEditingController(text: _session.profile?.name);
   late final _phone = TextEditingController(text: _session.profile?.phone);
+  late final _agency = TextEditingController(text: _session.profile?.agencyName);
+  late final _bio = TextEditingController(text: _session.profile?.bio);
+  late bool _isAgent = _session.profile?.isAgent ?? false;
   bool _saving = false;
   bool _uploading = false;
 
@@ -26,15 +29,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   void dispose() {
     _name.dispose();
     _phone.dispose();
+    _agency.dispose();
+    _bio.dispose();
     super.dispose();
   }
 
   Future<void> _changePhoto() async {
-    final file = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 800,
-      imageQuality: 85,
-    );
+    final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 800, imageQuality: 85);
     if (file == null) return;
     setState(() => _uploading = true);
     try {
@@ -56,6 +57,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         _session.uid!,
         name: _name.text,
         phone: phone.isEmpty ? null : Validators.normalizePhone(phone),
+        isAgent: _isAgent,
+        agencyName: _isAgent ? _agency.text : '',
+        bio: _bio.text,
       );
       showSnack('Profile saved.');
       if (mounted) Navigator.pop(context);
@@ -103,11 +107,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               validator: Validators.name,
             ),
             const SizedBox(height: 14),
-            TextFormField(
-              initialValue: session.user?.email,
-              enabled: false,
-              decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.mail_outline_rounded)),
-            ),
+            if ((session.user?.email ?? '').isNotEmpty)
+              TextFormField(
+                initialValue: session.user?.email,
+                enabled: false,
+                decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.mail_outline_rounded)),
+              ),
             const SizedBox(height: 14),
             TextFormField(
               controller: _phone,
@@ -120,6 +125,35 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ),
               validator: Validators.phone,
             ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _bio,
+              maxLines: 3,
+              minLines: 2,
+              maxLength: 500,
+              decoration: const InputDecoration(
+                labelText: 'About you (optional)',
+                helperText: 'Shown on your public seller profile.',
+                prefixIcon: Icon(Icons.notes_rounded),
+              ),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text("I'm a property agent"),
+              subtitle: const Text('Shows an Agent badge on your profile and listings.'),
+              value: _isAgent,
+              onChanged: (v) => setState(() => _isAgent = v),
+            ),
+            if (_isAgent)
+              TextFormField(
+                controller: _agency,
+                maxLength: 80,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Agency name (optional)',
+                  prefixIcon: Icon(Icons.business_outlined),
+                ),
+              ),
             const SizedBox(height: 28),
             BusyButton(label: 'Save', onPressed: _saving ? null : _save),
           ],

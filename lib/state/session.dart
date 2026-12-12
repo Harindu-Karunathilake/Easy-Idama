@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/app_user.dart';
 import '../models/chat.dart';
+import '../services/analytics.dart';
 import '../services/auth_service.dart';
 import '../services/notification_service.dart';
 import '../services/user_service.dart';
@@ -13,9 +14,9 @@ import '../services/user_service.dart';
 /// such as saving, chatting and selling ask the user to sign in.
 class Session extends ChangeNotifier {
   Session({FirebaseAuth? auth, UserService? users, AuthService? authService})
-      : _auth = auth ?? FirebaseAuth.instance,
-        _users = users ?? UserService(),
-        _authService = authService ?? AuthService();
+    : _auth = auth ?? FirebaseAuth.instance,
+      _users = users ?? UserService(),
+      _authService = authService ?? AuthService();
 
   final FirebaseAuth _auth;
   final UserService _users;
@@ -33,6 +34,10 @@ class Session extends ChangeNotifier {
   bool get ready => _ready;
   bool get isSignedIn => _user != null;
   bool get emailVerified => _user?.emailVerified ?? false;
+
+  /// Can post listings and send messages: a confirmed email, or a phone
+  /// number Firebase verified by SMS (see verifiedUser() in firestore.rules).
+  bool get canPost => emailVerified || (_user?.phoneNumber?.isNotEmpty ?? false);
   bool get isAdmin => _profile?.isAdmin ?? false;
   String? get uid => _user?.uid;
 
@@ -59,40 +64,43 @@ class Session extends ChangeNotifier {
     final switched = user?.uid != _user?.uid;
     _user = user;
     if (switched) {
+      unawaited(Analytics.setUser(user?.uid));
       await _profileSub?.cancel();
       _profile = null;
       if (user == null) {
         await NotificationService.instance.unregister();
         _ready = true;
       } else {
-        _profileSub = _users.watch(user.uid).listen(
-          (profile) async {
-            if (profile == null) {
-              // Give sign-up a moment to write the profile itself.
-              await Future<void>.delayed(const Duration(seconds: 2));
-              if (_user?.uid == user.uid && _profile == null) {
-                try {
-                  await _users.ensureProfile(user);
-                } catch (e) {
-                  debugPrint('ensureProfile failed: $e');
+        _profileSub = _users
+            .watch(user.uid)
+            .listen(
+              (profile) async {
+                if (profile == null) {
+                  // Give sign-up a moment to write the profile itself.
+                  await Future<void>.delayed(const Duration(seconds: 2));
+                  if (_user?.uid == user.uid && _profile == null) {
+                    try {
+                      await _users.ensureProfile(user);
+                    } catch (e) {
+                      debugPrint('ensureProfile failed: $e');
+                    }
+                  }
+                  return;
                 }
-              }
-              return;
-            }
-            _profile = profile;
-            _ready = true;
-            if (profile.isSuspended) {
-              await signOut();
-              return;
-            }
-            notifyListeners();
-          },
-          onError: (Object e) {
-            debugPrint('Profile stream error: $e');
-            _ready = true;
-            notifyListeners();
-          },
-        );
+                _profile = profile;
+                _ready = true;
+                if (profile.isSuspended) {
+                  await signOut();
+                  return;
+                }
+                notifyListeners();
+              },
+              onError: (Object e) {
+                debugPrint('Profile stream error: $e');
+                _ready = true;
+                notifyListeners();
+              },
+            );
         unawaited(NotificationService.instance.registerUser(user.uid, _users));
       }
     }

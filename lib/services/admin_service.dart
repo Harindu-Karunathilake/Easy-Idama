@@ -58,8 +58,8 @@ class Report {
 
 class AdminService {
   AdminService({FirebaseFirestore? db, FirebaseFunctions? functions})
-      : _db = db ?? FirebaseFirestore.instance,
-        _functions = functions ?? FirebaseFunctions.instanceFor(region: AppConfig.functionsRegion);
+    : _db = db ?? FirebaseFirestore.instance,
+      _functions = functions ?? FirebaseFunctions.instanceFor(region: AppConfig.functionsRegion);
 
   final FirebaseFirestore _db;
   final FirebaseFunctions _functions;
@@ -103,8 +103,7 @@ class AdminService {
   Future<void> setStatus(String uid, String status) =>
       _functions.httpsCallable('adminSetUserStatus').call<dynamic>({'uid': uid, 'status': status});
 
-  Future<void> deleteUser(String uid) =>
-      _functions.httpsCallable('adminDeleteUser').call<dynamic>({'uid': uid});
+  Future<void> deleteUser(String uid) => _functions.httpsCallable('adminDeleteUser').call<dynamic>({'uid': uid});
 
   Stream<List<Report>> watchOpenReports() => _db
       .collection('reports')
@@ -128,10 +127,23 @@ class AdminService {
     return fee is num ? fee.round() : AppConfig.defaultVerificationFeeLkr;
   }
 
-  Future<void> setVerificationFee(int fee) => _db
-      .collection('config')
-      .doc('public')
-      .set({'verificationFeeLkr': fee}, SetOptions(merge: true));
+  Future<void> setVerificationFee(int fee) =>
+      _db.collection('config').doc('public').set({'verificationFeeLkr': fee}, SetOptions(merge: true));
+
+  /// Boost prices as {days: priceLkr}. The whole map is replaced on save, so
+  /// removed plans disappear (functions/src/growth.js boostPlans()).
+  Future<void> setBoostPlans(Map<int, int> plans) => _db.collection('config').doc('public').update({
+    'boostPlans': {for (final e in plans.entries) '${e.key}': e.value},
+  });
+
+  /// Document check fee and boost credit packs ({credits: priceLkr}).
+  Future<void> setPaidExtras({required int deedCheckFee, required Map<int, int> creditPacks}) =>
+      _db.collection('config').doc('public').update({
+        'deedCheckFeeLkr': deedCheckFee,
+        'creditPacks': [
+          for (final e in creditPacks.entries) {'credits': e.key, 'priceLkr': e.value},
+        ],
+      });
 
   Future<int> minSupportedBuild() async {
     final snap = await _db.collection('config').doc('public').get();
@@ -139,8 +151,6 @@ class AdminService {
     return v is num ? v.toInt() : 0;
   }
 
-  Future<void> setMinSupportedBuild(int build) => _db
-      .collection('config')
-      .doc('public')
-      .set({'minSupportedBuild': build}, SetOptions(merge: true));
+  Future<void> setMinSupportedBuild(int build) =>
+      _db.collection('config').doc('public').set({'minSupportedBuild': build}, SetOptions(merge: true));
 }

@@ -13,19 +13,27 @@ import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../../models/chat.dart';
 import '../../models/listing.dart';
+import '../../models/saved_search.dart';
 import '../../services/chat_service.dart';
+import '../../services/growth_service.dart';
 import '../../services/listing_service.dart';
 import '../../services/report_service.dart';
+import '../../l10n/l10n.dart';
+import '../../state/compare_store.dart';
 import '../../state/session.dart';
 import '../../widgets/app_image.dart';
 import '../../widgets/badges.dart';
 import '../../widgets/common.dart';
 import '../../widgets/listing_card.dart';
 import '../auth/auth_guard.dart';
+import '../boost/boost_screen.dart';
+import '../compare/compare_screen.dart';
+import '../profile/seller_profile_screen.dart';
 import '../chat/chat_screen.dart';
 import '../map/map_widgets.dart';
 import '../sell/listing_form_screen.dart';
 import '../verification/verification_screen.dart';
+import 'buyer_tools.dart';
 import 'photo_viewer_screen.dart';
 
 class ListingDetailScreen extends StatefulWidget {
@@ -44,6 +52,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   final _service = ListingService();
   late final Stream<Listing?> _stream = _service.watch(widget.listingId);
   Future<List<Listing>>? _similar;
+  Future<List<Listing>>? _comparables;
   int _photo = 0;
   bool _collapsed = false;
   static const _expandedHeight = 320.0;
@@ -68,6 +77,8 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
           );
         }
         _similar ??= listing.district.isEmpty ? null : _service.similarTo(listing).catchError((_) => <Listing>[]);
+        _comparables ??= _service.comparables(listing).catchError((_) => <Listing>[]);
+        GrowthService().recordView(listing, viewerUid: context.read<Session>().uid);
         return _buildPage(context, listing);
       },
     );
@@ -78,7 +89,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     final session = context.watch<Session>();
     final isOwner = session.uid == listing.ownerId;
     final size = Fmt.size(listing.size, listing.sizeUnit);
-    final perPerch = Fmt.pricePerPerch(listing.price, listing.size, listing.sizeUnit);
+    final perPerch = listing.isRental || listing.isSubdivided
+        ? null
+        : Fmt.pricePerPerch(listing.price, listing.size, listing.sizeUnit);
 
     final onPhoto = !_collapsed;
     return Scaffold(
@@ -122,8 +135,18 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                   FavoriteButton(listingId: listing.id, onImage: onPhoto),
                   PopupMenuButton<String>(
                     icon: _CircleIcon(Icons.more_vert_rounded, onPhoto: onPhoto),
-                    onSelected: (_) => _report(listing),
-                    itemBuilder: (_) => const [PopupMenuItem(value: 'report', child: Text('Report listing'))],
+                    onSelected: (action) => action == 'report' ? _report(listing) : _toggleCompare(listing),
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'compare',
+                        child: Text(
+                          context.read<CompareStore>().contains(listing.id)
+                              ? context.l10n.removeFromCompare
+                              : context.l10n.addToCompare,
+                        ),
+                      ),
+                      PopupMenuItem(value: 'report', child: Text(context.l10n.reportListing)),
+                    ],
                   ),
                 ] else
                   const SizedBox(width: 8),
@@ -169,15 +192,23 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Pill(label: listing.category, color: theme.colorScheme.primary),
+                        if (listing.isRental)
+                          Pill(label: listing.purpose.label, color: AppColors.featured, icon: Icons.key_rounded),
                         if (listing.isVerified) const VerifiedBadge(),
+                        if (listing.featured)
+                          const Pill(label: 'Featured', color: AppColors.featured, icon: Icons.star_rounded),
                         if (listing.status == ListingStatus.sold)
                           const Pill(label: 'Sold', color: AppColors.sold, icon: Icons.sell_rounded),
                         if (listing.negotiable) const Pill(label: 'Negotiable', color: AppColors.warning),
                       ],
                     ),
                     const SizedBox(height: 12),
+                    if (listing.photoWarning) ...[
+                      const PhotoWarningBanner(),
+                      const SizedBox(height: 12),
+                    ],
                     Text(
-                      Fmt.price(listing.price, currency: listing.currency),
+                      listing.priceLabel,
                       style: theme.textTheme.headlineSmall?.copyWith(
                         color: AppColors.priceOf(context),
                         fontWeight: FontWeight.w700,
@@ -211,6 +242,10 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                         if (listing.createdAt != null) (Icons.event_outlined, 'Listed', Fmt.date(listing.createdAt)),
                       ],
                     ),
+                    if (listing.isSubdivided) ...[
+                      const SizedBox(height: 16),
+                      PlotsTable(listing: listing, isOwner: isOwner),
+                    ],
                     const SizedBox(height: 24),
                     Text(
                       'About this property',
@@ -287,8 +322,17 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                     ],
                     const SizedBox(height: 24),
                     _SellerCard(listing: listing),
-                    const SizedBox(height: 16),
-                    const _SafetyTips(),
+                    if (!isOwner) ...[
+                      const SizedBox(height: 16),
+                      if (_comparables != null) AreaPriceCard(listing: listing, comparables: _comparables!),
+                      if (listing.price > 0 && listing.status != ListingStatus.sold && !listing.isRental) ...[
+                        LoanCalculatorCard(price: listing.price),
+                        TransferCostsCard(price: listing.price),
+                      ],
+                      if (listing.status != ListingStatus.sold && !listing.isRental) DeedCheckCard(listing: listing),
+                      if (listing.hasLocation) NearbyCard(lat: listing.lat!, lng: listing.lng!),
+                      BuyerChecklistCard(listingId: listing.id),
+                    ],
                   ],
                 ),
               ),
@@ -322,11 +366,33 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     // The link goes last on its own line: WhatsApp, Facebook, X and others
     // turn it into a card with the photo, price, size, place and features.
     final text = [
-      '${Fmt.price(l.price, currency: l.currency)} · ${l.title}',
+      '${l.priceLabel} · ${l.title}',
       [l.category, Fmt.size(l.size, l.sizeUnit), l.place].where((s) => s.isNotEmpty).join(' · '),
       AppConfig.listingShareUrl(l.id),
     ].join('\n');
     await SharePlus.instance.share(ShareParams(text: text, subject: l.title));
+  }
+
+  void _toggleCompare(Listing l) {
+    final store = context.read<CompareStore>();
+    final adding = !store.contains(l.id);
+    if (!store.toggle(l.id)) {
+      showSnack('You can compare up to ${CompareStore.max} listings. Remove one first.');
+      return;
+    }
+    if (!adding) return;
+    final messenger = scaffoldMessengerKey.currentState;
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Added to compare (${store.ids.length}/${CompareStore.max})'),
+          action: SnackBarAction(
+            label: 'Compare',
+            onPressed: () => navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => const CompareScreen())),
+          ),
+        ),
+      );
   }
 
   Future<void> _directions(Listing l) async {
@@ -518,6 +584,20 @@ class _OwnerPanel extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(message, style: theme.textTheme.bodySmall),
+            if (listing.isBoosted) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Boosted until ${Fmt.date(listing.boostedUntil)}',
+                style: theme.textTheme.bodySmall?.copyWith(color: AppColors.featured, fontWeight: FontWeight.w600),
+              ),
+            ],
+            if (listing.status != ListingStatus.pending) ...[
+              const SizedBox(height: 10),
+              StreamBuilder<ListingStats>(
+                stream: GrowthService().watchStats(listing.id),
+                builder: (context, snap) => ListingStatsRow(stats: snap.data ?? const ListingStats()),
+              ),
+            ],
             if (isOwner) ...[
               const SizedBox(height: 12),
               Wrap(
@@ -533,6 +613,16 @@ class _OwnerPanel extends StatelessWidget {
                       ),
                       icon: const Icon(Icons.edit_outlined, size: 18),
                       label: const Text('Edit'),
+                    ),
+                  if (listing.status == ListingStatus.approved)
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => BoostScreen(listingId: listing.id)),
+                      ),
+                      icon: const Icon(Icons.rocket_launch_outlined, size: 18),
+                      label: Text(context.l10n.boost),
                     ),
                   if (!listing.isVerified && listing.status != ListingStatus.sold)
                     FilledButton.icon(
@@ -564,60 +654,40 @@ class _SellerCard extends StatelessWidget {
     final theme = Theme.of(context);
     final name = listing.ownerName.isEmpty ? 'Easy Idama seller' : listing.ownerName;
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            UserAvatar(name: name, photoUrl: listing.ownerPhotoUrl, radius: 24),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name, style: theme.textTheme.titleSmall),
-                  Text(
-                    listing.isVerified ? 'Ownership documents verified' : 'Seller',
-                    style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                  ),
-                ],
-              ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => SellerProfileScreen(
+              uid: listing.ownerId,
+              fallbackName: listing.ownerName,
+              fallbackPhotoUrl: listing.ownerPhotoUrl,
             ),
-            if (listing.isVerified) const VerifiedBadge(compact: true),
-          ],
+          ),
         ),
-      ),
-    );
-  }
-}
-
-class _SafetyTips extends StatelessWidget {
-  const _SafetyTips();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      color: AppColors.warning.withValues(alpha: 0.08),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.shield_outlined, color: AppColors.warning),
-                const SizedBox(width: 8),
-                Text('Buy safely', style: theme.textTheme.titleSmall),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '• Visit the land and meet the seller in person before paying anything.\n'
-              '• Check the deed and survey plan at the Land Registry with a notary or lawyer.\n'
-              '• Never send an advance payment to "hold" a property.',
-              style: theme.textTheme.bodySmall?.copyWith(height: 1.6),
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              UserAvatar(name: name, photoUrl: listing.ownerPhotoUrl, radius: 24),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, style: theme.textTheme.titleSmall),
+                    Text(
+                      listing.isVerified ? 'Ownership documents verified · View profile' : 'View profile and reviews',
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              if (listing.isVerified) const VerifiedBadge(compact: true),
+              const Icon(Icons.chevron_right_rounded),
+            ],
+          ),
         ),
       ),
     );
@@ -729,6 +799,40 @@ class _ContactBar extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Views, saves and enquiries, shown to the seller.
+class ListingStatsRow extends StatelessWidget {
+  const ListingStatsRow({super.key, required this.stats, this.dense = false});
+
+  final ListingStats stats;
+  final bool dense;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = (dense ? theme.textTheme.bodySmall : theme.textTheme.bodyMedium)?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    Widget item(IconData icon, int value, String label) => Padding(
+      padding: const EdgeInsets.only(right: 14),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: dense ? 15 : 18, color: theme.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 4),
+          Text(dense ? '$value' : '$value $label', style: style),
+        ],
+      ),
+    );
+    return Wrap(
+      children: [
+        item(Icons.visibility_outlined, stats.views, stats.views == 1 ? 'view' : 'views'),
+        item(Icons.favorite_border_rounded, stats.saves, stats.saves == 1 ? 'save' : 'saves'),
+        item(Icons.chat_bubble_outline_rounded, stats.enquiries, stats.enquiries == 1 ? 'enquiry' : 'enquiries'),
+      ],
     );
   }
 }
