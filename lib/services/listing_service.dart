@@ -281,6 +281,10 @@ class ListingService {
   /// Files are removed by the onListingDeleted Cloud Function.
   Future<void> delete(String id) => _col.doc(id).delete();
 
+  /// Plots of a live subdivided block that are sold (stays live).
+  Future<void> setSoldPlots(String id, List<String> labels) =>
+      _col.doc(id).update({'soldPlots': labels, 'updatedAt': FieldValue.serverTimestamp()});
+
   /// Marks several live listings as sold (bulk action in My listings).
   Future<void> markSoldMany(Iterable<String> ids) async {
     final batch = _db.batch();

@@ -22,6 +22,10 @@ import 'help_screen.dart';
 import 'my_listings_screen.dart';
 import 'notifications_screen.dart';
 import 'settings_screen.dart';
+import '../deed_check/deed_checks_screen.dart';
+import '../agent/agent_tools_screen.dart';
+import '../wanted/wanted_screen.dart';
+import '../trends/market_trends_screen.dart';
 
 class AccountScreen extends StatelessWidget {
   const AccountScreen({super.key});
@@ -143,6 +147,17 @@ class AccountScreen extends StatelessWidget {
                   onTap: () => _push(context, const SavedSearchesScreen()),
                 ),
                 _Item(
+                  icon: Icons.fact_check_outlined,
+                  title: context.l10n.deedChecks,
+                  onTap: () => _push(context, const DeedChecksScreen()),
+                ),
+                _Item(
+                  icon: Icons.work_outline_rounded,
+                  title: 'Agent tools',
+                  trailing: (profile?.boostCredits ?? 0) > 0 ? Text('${profile!.boostCredits} credits') : null,
+                  onTap: () => _push(context, const AgentToolsScreen()),
+                ),
+                _Item(
                   icon: Icons.notifications_none_rounded,
                   title: context.l10n.notifications,
                   onTap: () => _push(context, const NotificationsScreen()),
@@ -179,6 +194,16 @@ class AccountScreen extends StatelessWidget {
                 title: context.l10n.compareListings,
                 trailing: comparing > 0 ? Text('$comparing') : null,
                 onTap: () => _push(context, const CompareScreen()),
+              ),
+              _Item(
+                icon: Icons.person_search_outlined,
+                title: context.l10n.wantedTitle,
+                onTap: () => _push(context, const WantedScreen()),
+              ),
+              _Item(
+                icon: Icons.insights_outlined,
+                title: context.l10n.marketTrends,
+                onTap: () => _push(context, const MarketTrendsScreen()),
               ),
               _Item(
                 icon: Icons.gavel_outlined,

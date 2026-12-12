@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/listing.dart';
+import 'analytics.dart';
 import '../models/listing_filter.dart';
 import '../models/professional.dart';
 import '../models/public_profile.dart';
@@ -92,6 +93,7 @@ class GrowthService {
   /// Counts one view per listing per app session. Never throws.
   Future<void> recordView(Listing listing, {String? viewerUid}) async {
     if (viewerUid == listing.ownerId || !_viewed.add(listing.id) || !listing.isLive) return;
+    Analytics.viewListing(listing.id, listing.category, listing.district);
     try {
       await _db.collection('listingStats').doc(listing.id).set({
         'views': FieldValue.increment(1),

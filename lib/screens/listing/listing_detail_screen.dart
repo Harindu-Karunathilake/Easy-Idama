@@ -89,7 +89,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     final session = context.watch<Session>();
     final isOwner = session.uid == listing.ownerId;
     final size = Fmt.size(listing.size, listing.sizeUnit);
-    final perPerch = Fmt.pricePerPerch(listing.price, listing.size, listing.sizeUnit);
+    final perPerch = listing.isRental || listing.isSubdivided
+        ? null
+        : Fmt.pricePerPerch(listing.price, listing.size, listing.sizeUnit);
 
     final onPhoto = !_collapsed;
     return Scaffold(
@@ -190,6 +192,8 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Pill(label: listing.category, color: theme.colorScheme.primary),
+                        if (listing.isRental)
+                          Pill(label: listing.purpose.label, color: AppColors.featured, icon: Icons.key_rounded),
                         if (listing.isVerified) const VerifiedBadge(),
                         if (listing.featured)
                           const Pill(label: 'Featured', color: AppColors.featured, icon: Icons.star_rounded),
@@ -199,8 +203,12 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
+                    if (listing.photoWarning) ...[
+                      const PhotoWarningBanner(),
+                      const SizedBox(height: 12),
+                    ],
                     Text(
-                      Fmt.price(listing.price, currency: listing.currency),
+                      listing.priceLabel,
                       style: theme.textTheme.headlineSmall?.copyWith(
                         color: AppColors.priceOf(context),
                         fontWeight: FontWeight.w700,
@@ -234,6 +242,10 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                         if (listing.createdAt != null) (Icons.event_outlined, 'Listed', Fmt.date(listing.createdAt)),
                       ],
                     ),
+                    if (listing.isSubdivided) ...[
+                      const SizedBox(height: 16),
+                      PlotsTable(listing: listing, isOwner: isOwner),
+                    ],
                     const SizedBox(height: 24),
                     Text(
                       'About this property',
@@ -313,8 +325,11 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                     if (!isOwner) ...[
                       const SizedBox(height: 16),
                       if (_comparables != null) AreaPriceCard(listing: listing, comparables: _comparables!),
-                      if (listing.price > 0 && listing.status != ListingStatus.sold)
+                      if (listing.price > 0 && listing.status != ListingStatus.sold && !listing.isRental) ...[
                         LoanCalculatorCard(price: listing.price),
+                        TransferCostsCard(price: listing.price),
+                      ],
+                      if (listing.status != ListingStatus.sold && !listing.isRental) DeedCheckCard(listing: listing),
                       if (listing.hasLocation) NearbyCard(lat: listing.lat!, lng: listing.lng!),
                       BuyerChecklistCard(listingId: listing.id),
                     ],
@@ -351,7 +366,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     // The link goes last on its own line: WhatsApp, Facebook, X and others
     // turn it into a card with the photo, price, size, place and features.
     final text = [
-      '${Fmt.price(l.price, currency: l.currency)} · ${l.title}',
+      '${l.priceLabel} · ${l.title}',
       [l.category, Fmt.size(l.size, l.sizeUnit), l.place].where((s) => s.isNotEmpty).join(' · '),
       AppConfig.listingShareUrl(l.id),
     ].join('\n');

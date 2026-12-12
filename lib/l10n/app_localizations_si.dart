@@ -170,4 +170,74 @@ class AppLocalizationsSi extends AppLocalizations {
 
   @override
   String get boost => 'ප්‍රවර්ධනය කරන්න';
+
+  @override
+  String get toolTransferCosts => 'මුද්දර ගාස්තු සහ පැවරුම් වියදම්';
+
+  @override
+  String get wantedTitle => 'ගැනුම්කරුවන් සොයන්නේ';
+
+  @override
+  String get wantedPost => 'ඔබට අවශ්‍ය දේ පළ කරන්න';
+
+  @override
+  String get wantedMine => 'ඔබේ අවශ්‍යතා ඉල්ලීම්';
+
+  @override
+  String get wantedRespond => 'මට ගැළපෙන එකක් තිබේ';
+
+  @override
+  String get makeOffer => 'මිලක් යෝජනා කරන්න';
+
+  @override
+  String get offerAccept => 'පිළිගන්න';
+
+  @override
+  String get offerDecline => 'ප්‍රතික්ෂේප කරන්න';
+
+  @override
+  String get offerCounter => 'ප්‍රති යෝජනාව';
+
+  @override
+  String get purposeSale => 'විකිණීමට';
+
+  @override
+  String get purposeRent => 'කුලියට';
+
+  @override
+  String get purposeLease => 'බද්දට';
+
+  @override
+  String get purposeAny => 'ඕනෑම';
+
+  @override
+  String get plotsTitle => 'මෙම කොටසේ ඉඩම් කැබලි';
+
+  @override
+  String get marketTrends => 'වෙළඳපොළ ප්‍රවණතා';
+
+  @override
+  String get deedCheck => 'ලේඛන පරීක්ෂා කරවා ගන්න';
+
+  @override
+  String get deedChecks => 'ලේඛන පරීක්ෂා';
+
+  @override
+  String get agencyTeam => 'ආයතන කණ්ඩායම';
+
+  @override
+  String get boostCredits => 'ප්‍රවර්ධන ණය';
+
+  @override
+  String get bulkUpload => 'පැතුරුම්පතකින් දැන්වීම් උඩුගත කරන්න';
+
+  @override
+  String get scamWarning =>
+      'දේපළ සහ ඔප්පුව දැකීමට පෙර කිසිවිටෙක අත්තිකාරම් නොගෙවන්න. විකුණුම්කරුවෙකුට ගෙවන ලෙස Easy Idama කිසිදා නොඉල්ලයි.';
+
+  @override
+  String get phoneVerified => 'දුරකථනය තහවුරු කළා';
+
+  @override
+  String get mapLayers => 'සිතියම් ස්තර';
 }

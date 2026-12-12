@@ -1,11 +1,14 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/formatters.dart';
 import '../../core/theme.dart';
 import '../../core/ui.dart';
 import '../../models/listing.dart';
 import '../../services/listing_service.dart';
+import '../../services/market_service.dart';
 import '../../services/payment_service.dart';
+import '../../state/session.dart';
 import '../../widgets/common.dart';
 
 /// Pay to feature a live listing at the top of Home for 7 or 30 days.
@@ -44,9 +47,22 @@ class _BoostScreenState extends State<BoostScreen> {
     }
   }
 
+  Future<void> _useCredit() async {
+    setState(() => _paying = true);
+    try {
+      final until = await MarketService().useBoostCredit(widget.listingId);
+      showSnack('Boosted until ${Fmt.date(until)}. One credit used.');
+    } catch (e) {
+      showError(e);
+    } finally {
+      if (mounted) setState(() => _paying = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final credits = context.select<Session, int>((s) => s.profile?.boostCredits ?? 0);
     return Scaffold(
       appBar: AppBar(title: const Text('Boost your listing')),
       body: StreamBuilder<Listing?>(
@@ -106,6 +122,20 @@ class _BoostScreenState extends State<BoostScreen> {
                         padding: const EdgeInsets.all(14),
                         child: Text(
                           'Boosted until ${Fmt.date(listing.boostedUntil)}. Buying again adds the days on top.',
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (credits > 0) ...[
+                    const SizedBox(height: 16),
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.bolt_rounded, color: AppColors.featured),
+                        title: Text('You have $credits boost credits'),
+                        subtitle: const Text('One credit features this listing for 7 days.'),
+                        trailing: FilledButton(
+                          onPressed: _paying || !listing.isLive ? null : _useCredit,
+                          child: const Text('Use 1'),
                         ),
                       ),
                     ),

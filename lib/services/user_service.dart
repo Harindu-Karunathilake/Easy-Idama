@@ -77,6 +77,11 @@ class UserService {
     return url;
   }
 
+  /// Language for push notifications sent by Cloud Functions.
+  Future<void> setLanguage(String uid, String code) async {
+    await _doc(uid).update({'language': code});
+  }
+
   Future<void> setNotificationsEnabled(String uid, bool enabled) async {
     await _doc(uid).update({'notificationsEnabled': enabled});
   }

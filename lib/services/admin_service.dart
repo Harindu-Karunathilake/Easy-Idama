@@ -136,6 +136,15 @@ class AdminService {
     'boostPlans': {for (final e in plans.entries) '${e.key}': e.value},
   });
 
+  /// Document check fee and boost credit packs ({credits: priceLkr}).
+  Future<void> setPaidExtras({required int deedCheckFee, required Map<int, int> creditPacks}) =>
+      _db.collection('config').doc('public').update({
+        'deedCheckFeeLkr': deedCheckFee,
+        'creditPacks': [
+          for (final e in creditPacks.entries) {'credits': e.key, 'priceLkr': e.value},
+        ],
+      });
+
   Future<int> minSupportedBuild() async {
     final snap = await _db.collection('config').doc('public').get();
     final v = snap.data()?['minSupportedBuild'];

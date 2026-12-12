@@ -18,6 +18,16 @@ class BoostPlan {
   static const defaults = [BoostPlan(7, 1500), BoostPlan(30, 4500)];
 }
 
+/// A prepaid pack of boost credits (one credit boosts a listing for 7 days).
+class CreditPack {
+  const CreditPack(this.credits, this.priceLkr);
+  final int credits;
+  final int priceLkr;
+
+  /// Must match DEFAULT_CREDIT_PACKS in functions/src/market.js.
+  static const defaults = [CreditPack(5, 6000), CreditPack(12, 12600), CreditPack(30, 27000)];
+}
+
 class PaymentOutcome {
   const PaymentOutcome(this.result, [this.message]);
   final PaymentResult result;
@@ -62,6 +72,39 @@ class PaymentService {
     } catch (_) {}
     return BoostPlan.defaults;
   }
+
+  Future<Map<String, dynamic>> _config() async {
+    try {
+      return (await _db.collection('config').doc('public').get()).data() ?? const {};
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// Packs from config/public.creditPacks ([{credits, priceLkr}]).
+  Future<List<CreditPack>> creditPacks() async {
+    final raw = (await _config())['creditPacks'];
+    if (raw is List) {
+      final packs = raw
+          .whereType<Map>()
+          .map((m) => CreditPack((m['credits'] as num?)?.round() ?? 0, (m['priceLkr'] as num?)?.round() ?? 0))
+          .where((p) => p.credits > 0 && p.priceLkr > 0)
+          .toList();
+      if (packs.isNotEmpty) return packs..sort((a, b) => a.credits.compareTo(b.credits));
+    }
+    return CreditPack.defaults;
+  }
+
+  /// Fee for a lawyer's document check (config/public.deedCheckFeeLkr).
+  Future<int> deedCheckFee() async {
+    final fee = (await _config())['deedCheckFeeLkr'];
+    return fee is num && fee > 0 ? fee.round() : AppConfig.defaultDeedCheckFeeLkr;
+  }
+
+  Future<PaymentOutcome> payForCredits(int credits) => _checkout('createCreditsPayment', {'credits': credits});
+
+  Future<PaymentOutcome> payForDeedCheck(String listingId, String note) =>
+      _checkout('createDeedCheckPayment', {'listingId': listingId, 'note': note});
 
   Future<PaymentOutcome> payForVerification(String listingId) =>
       _checkout('createVerificationPayment', {'listingId': listingId});

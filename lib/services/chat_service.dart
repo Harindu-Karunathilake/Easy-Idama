@@ -40,6 +40,9 @@ class ChatService {
     String? listingId,
     String? listingTitle,
     DateTime? viewingAt,
+    double? offerAmount,
+    String? offerId,
+    String? offerAction,
   }) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
@@ -48,7 +51,18 @@ class ChatService {
     final messageRef = chatRef.collection('messages').doc();
     final participants = [me.uid, other.uid]..sort();
 
-    final preview = viewingAt != null ? '📅 Viewing request · ${Fmt.dateTime(viewingAt)}' : trimmed;
+    final preview = viewingAt != null
+        ? '📅 Viewing request · ${Fmt.dateTime(viewingAt)}'
+        : offerAmount != null
+        ? '💰 Offer · ${Fmt.price(offerAmount)}'
+        : trimmed;
+    final type = viewingAt != null
+        ? 'viewing_request'
+        : offerAmount != null
+        ? 'offer'
+        : offerId != null
+        ? 'offer_reply'
+        : 'text';
 
     final batch = _db.batch();
     batch.set(
@@ -75,8 +89,11 @@ class ChatService {
       'receiverId': other.uid,
       'text': trimmed,
       'timestamp': FieldValue.serverTimestamp(),
-      'type': viewingAt != null ? 'viewing_request' : 'text',
+      'type': type,
       'listingId': ?listingId,
+      'offerAmount': ?offerAmount,
+      'offerId': ?offerId,
+      'offerAction': ?offerAction,
       if (viewingAt != null) 'viewingAt': Timestamp.fromDate(viewingAt),
     });
     await batch.commit();

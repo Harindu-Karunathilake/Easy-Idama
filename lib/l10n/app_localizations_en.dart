@@ -170,4 +170,74 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get boost => 'Boost';
+
+  @override
+  String get toolTransferCosts => 'Stamp duty and transfer costs';
+
+  @override
+  String get wantedTitle => 'Buyers are looking for';
+
+  @override
+  String get wantedPost => 'Post what you want';
+
+  @override
+  String get wantedMine => 'Your wanted requests';
+
+  @override
+  String get wantedRespond => 'I have a match';
+
+  @override
+  String get makeOffer => 'Make an offer';
+
+  @override
+  String get offerAccept => 'Accept';
+
+  @override
+  String get offerDecline => 'Decline';
+
+  @override
+  String get offerCounter => 'Counter';
+
+  @override
+  String get purposeSale => 'For sale';
+
+  @override
+  String get purposeRent => 'For rent';
+
+  @override
+  String get purposeLease => 'For lease';
+
+  @override
+  String get purposeAny => 'Any';
+
+  @override
+  String get plotsTitle => 'Plots in this block';
+
+  @override
+  String get marketTrends => 'Market trends';
+
+  @override
+  String get deedCheck => 'Get the documents checked';
+
+  @override
+  String get deedChecks => 'Document checks';
+
+  @override
+  String get agencyTeam => 'Agency team';
+
+  @override
+  String get boostCredits => 'Boost credits';
+
+  @override
+  String get bulkUpload => 'Upload listings from a spreadsheet';
+
+  @override
+  String get scamWarning =>
+      'Never pay an advance before you see the property and the deed. Easy Idama will never ask you to pay a seller.';
+
+  @override
+  String get phoneVerified => 'Phone verified';
+
+  @override
+  String get mapLayers => 'Map layers';
 }
