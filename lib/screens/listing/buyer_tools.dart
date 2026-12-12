@@ -1,13 +1,18 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
-
-import '../../l10n/l10n.dart';
 
 import '../../core/buyer_tools.dart';
 import '../../core/formatters.dart';
 import '../../core/theme.dart';
+import '../../core/ui.dart';
+import '../../l10n/l10n.dart';
 import '../../models/listing.dart';
+import '../../services/listing_service.dart';
+import '../../services/payment_service.dart';
+import '../../state/session.dart';
+import '../auth/auth_guard.dart';
 import '../professionals/professionals_screen.dart';
 
 /// Card with a title row, used by all the buyer tools on a listing page.
@@ -219,6 +224,64 @@ class _SliderRow extends StatelessWidget {
   }
 }
 
+/// Stamp duty and notary fee on top of the asking price.
+class TransferCostsCard extends StatefulWidget {
+  const TransferCostsCard({super.key, required this.price});
+
+  final double price;
+
+  @override
+  State<TransferCostsCard> createState() => _TransferCostsCardState();
+}
+
+class _TransferCostsCardState extends State<TransferCostsCard> {
+  double _notary = 1;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final costs = transferCosts(widget.price, notaryPercent: _notary);
+    Widget row(String label, double value, {bool bold = false}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(label, style: bold ? const TextStyle(fontWeight: FontWeight.w700) : null),
+          ),
+          Text(Fmt.price(value), style: bold ? const TextStyle(fontWeight: FontWeight.w700) : null),
+        ],
+      ),
+    );
+    return ToolCard(
+      icon: Icons.receipt_long_outlined,
+      title: context.l10n.toolTransferCosts,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          row('Asking price', widget.price),
+          row('Stamp duty (about 4%)', costs.stampDuty),
+          row('Notary fee (${_notary.toStringAsFixed(1)}%)', costs.notaryFee),
+          const Divider(),
+          row('Total to budget', widget.price + costs.total, bold: true),
+          Slider(
+            value: _notary,
+            min: 0.5,
+            max: 2,
+            divisions: 6,
+            label: '${_notary.toStringAsFixed(1)}%',
+            onChanged: (v) => setState(() => _notary = v),
+          ),
+          Text(
+            'Stamp duty is 3% of the first Rs 100,000 and 4% of the rest in most provinces. '
+            'Notary fees are agreed with your notary. Ask them for the exact figures.',
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Distance to the nearest towns, and map searches for schools, hospitals
 /// and banks around the listing.
 class NearbyCard extends StatelessWidget {
@@ -343,6 +406,170 @@ class _BuyerChecklistCardState extends State<BuyerChecklistCard> {
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfessionalsScreen())),
             icon: const Icon(Icons.gavel_outlined, size: 18),
             label: Text(context.l10n.findProfessional),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown when Cloud Functions found a photo that is also in another seller's
+/// listing.
+class PhotoWarningBanner extends StatelessWidget {
+  const PhotoWarningBanner({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(AppRadius.md)),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.report_gmailerrorred_rounded, color: scheme.onErrorContainer),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'A photo in this listing also appears in another seller\'s listing. '
+              'Check the deed and meet the owner before paying anything.',
+              style: TextStyle(color: scheme.onErrorContainer),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Plots of a subdivided block. The owner can mark plots as sold.
+class PlotsTable extends StatelessWidget {
+  const PlotsTable({super.key, required this.listing, required this.isOwner});
+
+  final Listing listing;
+  final bool isOwner;
+
+  Future<void> _toggle(Plot plot, bool sold) async {
+    final next = {...listing.soldPlots};
+    sold ? next.add(plot.label) : next.remove(plot.label);
+    try {
+      await ListingService().setSoldPlots(listing.id, next.toList());
+    } catch (e) {
+      showError(e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final available = listing.availablePlots.length;
+    return ToolCard(
+      icon: Icons.grid_view_rounded,
+      title: context.l10n.plotsTitle,
+      trailing: Text('$available of ${listing.plots.length} available', style: theme.textTheme.labelMedium),
+      child: Column(
+        children: [
+          for (final p in listing.plots)
+            Builder(
+              builder: (context) {
+                final sold = listing.soldPlots.contains(p.label);
+                final style = sold
+                    ? TextStyle(color: theme.colorScheme.onSurfaceVariant, decoration: TextDecoration.lineThrough)
+                    : null;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Expanded(flex: 3, child: Text(p.label, style: style)),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          p.perches == null
+                              ? ''
+                              : '${p.perches!.toStringAsFixed(p.perches! == p.perches!.roundToDouble() ? 0 : 1)} P',
+                          style: style,
+                        ),
+                      ),
+                      Expanded(
+                        flex: 3,
+                        child: Text(
+                          p.price == null ? '' : Fmt.priceShort(p.price),
+                          style: (style ?? const TextStyle()).copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      if (isOwner && listing.isLive)
+                        Checkbox(value: sold, onChanged: (v) => _toggle(p, v ?? false))
+                      else
+                        SizedBox(width: 48, child: Text(sold ? 'Sold' : '', style: theme.textTheme.labelSmall)),
+                    ],
+                  ),
+                );
+              },
+            ),
+          if (isOwner && listing.isLive)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text('Tick a plot when it is sold', style: theme.textTheme.bodySmall),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Book a lawyer to check the deed and survey plan before paying an advance.
+class DeedCheckCard extends StatelessWidget {
+  const DeedCheckCard({super.key, required this.listing});
+
+  final Listing listing;
+
+  Future<void> _book(BuildContext context) async {
+    if (!await requireAccount(context, reason: 'Sign in to book a document check.', verified: true)) return;
+    if (!context.mounted) return;
+    final payments = PaymentService();
+    final fee = await payments.deedCheckFee();
+    if (!context.mounted) return;
+    final note = await promptText(
+      context,
+      title: 'Document check · ${Fmt.price(fee)}',
+      hint: 'Anything the lawyer should look at? (optional)',
+      confirmLabel: 'Continue to payment',
+      required: false,
+    );
+    if (note == null) return;
+    try {
+      final outcome = await payments.payForDeedCheck(listing.id, note);
+      if (outcome.result == PaymentResult.completed) {
+        showSnack('Booked. We will match you with a lawyer and update you in Notifications.');
+      } else if (outcome.result == PaymentResult.failed) {
+        showSnack(outcome.message ?? 'Payment failed.', error: true);
+      }
+    } catch (e) {
+      showError(e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final mine = context.select<Session, bool>((s) => s.uid == listing.ownerId);
+    if (mine) return const SizedBox.shrink();
+    return ToolCard(
+      icon: Icons.gavel_rounded,
+      title: context.l10n.deedCheck,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'A lawyer from our directory checks the deed, survey plan and title history with the '
+            'Land Registry and sends you a short report. Do this before you pay any advance.',
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 10),
+          FilledButton.tonalIcon(
+            onPressed: () => _book(context),
+            icon: const Icon(Icons.fact_check_outlined),
+            label: Text(context.l10n.deedCheck),
           ),
         ],
       ),

@@ -55,7 +55,11 @@ service cloud.firestore {
         && d.district is string && d.district.size() <= 60
         && d.location is string && d.location.size() <= 200
         && d.imageUrls is list && d.imageUrls.size() >= 1 && d.imageUrls.size() <= 10
-        && d.features is list && d.features.size() <= 30;
+        && d.features is list && d.features.size() <= 30
+        && (!('purpose' in d) || d.purpose in ['sale', 'rent', 'lease'])
+        && (!('pricePeriod' in d) || d.pricePeriod in ['total', 'month', 'year'])
+        && (!('plots' in d) || (d.plots is list && d.plots.size() <= 100))
+        && (!('soldPlots' in d) || (d.soldPlots is list && d.soldPlots.size() <= 100));
     }
 
     // ---------- public app config (verification fee etc.) ----------
@@ -67,15 +71,20 @@ service cloud.firestore {
     // ---------- users (private: only the owner and admins) ----------
     match /Users/{uid} {
       allow read: if isSelf(uid) || isAdmin();
+      // Credits, agency membership and the phone badge are set by Cloud Functions.
       allow create: if isSelf(uid)
         && request.resource.data.role == 'user'
-        && request.resource.data.status == 'active';
+        && request.resource.data.status == 'active'
+        && !('boostCredits' in request.resource.data)
+        && !('agencyId' in request.resource.data)
+        && !('phoneVerified' in request.resource.data);
       // Role and status can only be changed by admin Cloud Functions.
       // Agent fields are copied to PublicProfiles by the onUserWritten function.
       allow update: if isSelf(uid)
         && changedOnly(['name', 'phone', 'profileImageUrl', 'fcmTokens',
                         'updatedAt', 'notificationsEnabled', 'lastSeenAt',
-                        'isAgent', 'agencyName', 'bio'])
+                        'isAgent', 'agencyName', 'bio', 'language'])
+        && (!('language' in request.resource.data) || request.resource.data.language in ['en', 'si', 'ta'])
         && (!('isAgent' in request.resource.data) || request.resource.data.isAgent is bool)
         && optionalString(request.resource.data, 'agencyName', 80)
         && optionalString(request.resource.data, 'bio', 500);
@@ -126,6 +135,8 @@ service cloud.firestore {
         && request.resource.data.verified == false
         && request.resource.data.featured == false
         && !('boostedUntil' in request.resource.data)
+        && !('photoWarning' in request.resource.data)
+        && !('soldPlots' in request.resource.data)
         && validListing(request.resource.data);
 
       // Owners can edit (which sends the listing back to review) or mark an
@@ -139,11 +150,17 @@ service cloud.firestore {
             && unchanged('featured')
             && unchanged('boostedUntil')
             && unchanged('createdAt')
+            && unchanged('photoWarning')
+            && unchanged('photoDuplicateOf')
             && validListing(request.resource.data)
             && (request.resource.data.status == 'pending'
                 || (resource.data.status == 'approved'
                     && request.resource.data.status == 'sold'
-                    && changedOnly(['status', 'updatedAt', 'soldAt']))));
+                    && changedOnly(['status', 'updatedAt', 'soldAt']))
+                // Marking plots of a live subdivided block as sold.
+                || (resource.data.status == 'approved'
+                    && request.resource.data.status == 'approved'
+                    && changedOnly(['soldPlots', 'updatedAt']))));
 
       allow delete: if (signedIn() && resource.data.userId == request.auth.uid) || isAdmin();
 
@@ -251,10 +268,70 @@ service cloud.firestore {
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 2000
+          && (!('type' in request.resource.data)
+              || request.resource.data.type in ['text', 'viewing_request', 'offer', 'offer_reply'])
+          && (!('offerAmount' in request.resource.data)
+              || (request.resource.data.offerAmount is number && request.resource.data.offerAmount > 0))
+          && (!('offerAction' in request.resource.data)
+              || (request.resource.data.offerAction in ['accepted', 'declined']
+                  && request.resource.data.offerId is string))
           && !exists(/databases/$(database)/documents/Users/$(request.resource.data.receiverId)/blocked/$(request.auth.uid));
 
         allow update, delete: if false;
       }
+    }
+
+    // ---------- wanted requests (buyers post what they're looking for) ----------
+    match /wanted/{wantedId} {
+      allow read: if true;
+      allow create: if verifiedUser()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.category in ['Land', 'House', 'Apartment', 'Commercial']
+        && request.resource.data.district is string && request.resource.data.district.size() > 0
+        && request.resource.data.district.size() <= 60
+        && request.resource.data.purpose in ['sale', 'rent', 'lease']
+        && optionalString(request.resource.data, 'note', 500)
+        && optionalString(request.resource.data, 'userName', 80)
+        && !('notifiedSellers' in request.resource.data);
+      // Owners can only close or reopen their request.
+      allow update: if (signedIn() && resource.data.userId == request.auth.uid
+          && changedOnly(['status', 'updatedAt'])
+          && request.resource.data.status in ['open', 'closed'])
+        || isAdmin();
+      allow delete: if (signedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+    }
+
+    // ---------- computed stats (market trends), written by Cloud Functions ----------
+    match /stats/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // ---------- map landmarks (expressway exits, hospitals…), managed by admins ----------
+    match /landmarks/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ---------- paid document checks: created by the payment function ----------
+    match /deedChecks/{id} {
+      allow read: if (signedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create, delete: if false;
+      allow update: if isAdmin()
+        && unchanged('userId') && unchanged('listingId') && unchanged('amount')
+        && request.resource.data.status in ['paid', 'assigned', 'in_progress', 'completed', 'cancelled'];
+    }
+
+    // ---------- agency teams: changed only through Cloud Functions ----------
+    match /agencies/{agencyId} {
+      allow read: if (signedIn() && request.auth.uid in resource.data.memberIds) || isAdmin();
+      allow write: if false;
+    }
+
+    // ---------- photo fingerprints for duplicate detection (functions only) ----------
+    match /photoHashes/{id} {
+      allow read, write: if false;
     }
 
     // ---------- reports (listings and users) ----------

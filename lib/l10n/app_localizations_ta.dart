@@ -170,4 +170,75 @@ class AppLocalizationsTa extends AppLocalizations {
 
   @override
   String get boost => 'முன்னிலைப்படுத்து';
+
+  @override
+  String get toolTransferCosts =>
+      'முத்திரைக் கட்டணம் மற்றும் மாற்றுச் செலவுகள்';
+
+  @override
+  String get wantedTitle => 'வாங்குபவர்கள் தேடுவது';
+
+  @override
+  String get wantedPost => 'உங்களுக்குத் தேவையானதைப் பதிவிடுக';
+
+  @override
+  String get wantedMine => 'உங்கள் தேவைக் கோரிக்கைகள்';
+
+  @override
+  String get wantedRespond => 'என்னிடம் பொருத்தமானது உள்ளது';
+
+  @override
+  String get makeOffer => 'விலை முன்மொழிக';
+
+  @override
+  String get offerAccept => 'ஏற்றுக்கொள்';
+
+  @override
+  String get offerDecline => 'நிராகரி';
+
+  @override
+  String get offerCounter => 'எதிர் முன்மொழிவு';
+
+  @override
+  String get purposeSale => 'விற்பனைக்கு';
+
+  @override
+  String get purposeRent => 'வாடகைக்கு';
+
+  @override
+  String get purposeLease => 'குத்தகைக்கு';
+
+  @override
+  String get purposeAny => 'எதுவும்';
+
+  @override
+  String get plotsTitle => 'இந்தத் தொகுதியில் உள்ள மனைகள்';
+
+  @override
+  String get marketTrends => 'சந்தைப் போக்குகள்';
+
+  @override
+  String get deedCheck => 'ஆவணங்களைச் சரிபார்க்கவும்';
+
+  @override
+  String get deedChecks => 'ஆவணச் சரிபார்ப்புகள்';
+
+  @override
+  String get agencyTeam => 'நிறுவனக் குழு';
+
+  @override
+  String get boostCredits => 'முன்னிலைப்படுத்தல் கிரெடிட்கள்';
+
+  @override
+  String get bulkUpload => 'விரிதாளிலிருந்து விளம்பரங்களைப் பதிவேற்றுக';
+
+  @override
+  String get scamWarning =>
+      'சொத்தையும் உறுதியையும் பார்ப்பதற்கு முன் ஒருபோதும் முன்பணம் செலுத்த வேண்டாம். விற்பனையாளருக்குப் பணம் செலுத்துமாறு Easy Idama ஒருபோதும் கேட்காது.';
+
+  @override
+  String get phoneVerified => 'தொலைபேசி சரிபார்க்கப்பட்டது';
+
+  @override
+  String get mapLayers => 'வரைபட அடுக்குகள்';
 }

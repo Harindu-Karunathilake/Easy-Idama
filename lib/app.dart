@@ -9,6 +9,7 @@ import 'config/app_config.dart';
 import 'core/theme.dart';
 import 'core/ui.dart';
 import 'l10n/l10n.dart';
+import 'l10n/language_sync.dart';
 import 'screens/auth/sign_in_screen.dart';
 import 'screens/auth/sign_up_screen.dart';
 import 'screens/listing/listing_detail_screen.dart';
@@ -61,7 +62,7 @@ class EasyIdamaApp extends StatelessWidget {
             value: Theme.of(context).brightness == Brightness.dark
                 ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent)
                 : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent),
-            child: child!,
+            child: LanguageSync(child: child!),
           ),
           home: const StartupGate(),
           // Share links (https://…/l/<id> and easyidama://app/l/<id>) arrive

@@ -10,6 +10,7 @@ import '../../config/app_config.dart';
 import '../../core/constants.dart';
 import '../../core/formatters.dart';
 import '../../core/ui.dart';
+import '../../l10n/l10n.dart';
 import '../../core/validators.dart';
 import '../../models/listing.dart';
 import '../../services/listing_service.dart';
@@ -56,6 +57,9 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
 
   late String _category = _e?.category ?? ListingCategories.land;
   late bool _negotiable = _e?.negotiable ?? false;
+  late ListingPurpose _purpose = _e?.purpose ?? ListingPurpose.sale;
+  late PricePeriod _period = _e?.pricePeriod ?? PricePeriod.total;
+  late final List<_PlotRow> _plots = [for (final p in _e?.plots ?? const <Plot>[]) _PlotRow.from(p)];
   late SizeUnit _unit = _e?.sizeUnit ?? SizeUnit.perches;
   late String? _district = (_e?.district.isEmpty ?? true) ? null : _e!.district;
   late LatLng? _pin = _e != null && _e.hasLocation ? LatLng(_e.lat!, _e.lng!) : null;
@@ -90,6 +94,9 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
 
   @override
   void dispose() {
+    for (final p in _plots) {
+      p.dispose();
+    }
     for (final c in [_title, _description, _price, _size, _location, _phone, _customFeature]) {
       c.dispose();
     }
@@ -229,6 +236,11 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
       ownerName: profile?.name ?? session.asParticipant?.name ?? '',
       ownerPhotoUrl: profile?.photoUrl,
       contactPhone: phone.isEmpty ? null : Validators.normalizePhone(phone),
+      purpose: _purpose,
+      pricePeriod: _purpose == ListingPurpose.sale ? PricePeriod.total : _period,
+      plots: _category == ListingCategories.land && _purpose == ListingPurpose.sale
+          ? [for (final p in _plots) p.toPlot()].where((p) => p.label.isNotEmpty).toList()
+          : const [],
     );
 
     final progress = ValueNotifier<String>('Preparing…');
@@ -353,6 +365,22 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
                           ),
                       ],
                     ),
+                    const SizedBox(height: 12),
+                    SegmentedButton<ListingPurpose>(
+                      segments: [
+                        ButtonSegment(value: ListingPurpose.sale, label: Text(context.l10n.purposeSale)),
+                        ButtonSegment(value: ListingPurpose.rent, label: Text(context.l10n.purposeRent)),
+                        ButtonSegment(value: ListingPurpose.lease, label: Text(context.l10n.purposeLease)),
+                      ],
+                      selected: {_purpose},
+                      onSelectionChanged: (v) => setState(() {
+                        _purpose = v.first;
+                        if (_purpose != ListingPurpose.sale && _period == PricePeriod.total) {
+                          _period = _purpose == ListingPurpose.lease ? PricePeriod.year : PricePeriod.month;
+                        }
+                        _touch();
+                      }),
+                    ),
                     const SizedBox(height: 16),
                     TextFormField(
                       controller: _title,
@@ -374,13 +402,29 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
                     TextFormField(
                       controller: _price,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(
-                        labelText: 'Price (Rs)',
-                        hintText: 'e.g. 12,500,000 or 12.5M',
+                      decoration: InputDecoration(
+                        labelText: _purpose == ListingPurpose.sale ? 'Price (Rs)' : 'Rent (Rs)',
+                        hintText: _purpose == ListingPurpose.sale ? 'e.g. 12,500,000 or 12.5M' : 'e.g. 85,000',
                         prefixText: 'Rs ',
                       ),
                       validator: Validators.price,
                     ),
+                    if (_purpose != ListingPurpose.sale)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: SegmentedButton<PricePeriod>(
+                          segments: const [
+                            ButtonSegment(value: PricePeriod.month, label: Text('Per month')),
+                            ButtonSegment(value: PricePeriod.year, label: Text('Per year')),
+                            ButtonSegment(value: PricePeriod.total, label: Text('Whole term')),
+                          ],
+                          selected: {_period},
+                          onSelectionChanged: (v) => setState(() {
+                            _period = v.first;
+                            _touch();
+                          }),
+                        ),
+                      ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Price is negotiable'),
@@ -422,6 +466,72 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
                   ],
                 ),
               ),
+              if (_category == ListingCategories.land && _purpose == ListingPurpose.sale)
+                _Section(
+                  title: 'Plots (optional)',
+                  subtitle: 'Selling a block in lots? Add each plot so buyers see what is still available.',
+                  child: Column(
+                    children: [
+                      for (final p in _plots)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                flex: 3,
+                                child: TextField(
+                                  controller: p.label,
+                                  decoration: const InputDecoration(labelText: 'Lot', isDense: true),
+                                  onChanged: (_) => _touch(),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 2,
+                                child: TextField(
+                                  controller: p.perches,
+                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                  decoration: const InputDecoration(labelText: 'Perches', isDense: true),
+                                  onChanged: (_) => _touch(),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 3,
+                                child: TextField(
+                                  controller: p.price,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(labelText: 'Price', prefixText: 'Rs ', isDense: true),
+                                  onChanged: (_) => _touch(),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Remove plot',
+                                icon: const Icon(Icons.close_rounded),
+                                onPressed: () => setState(() {
+                                  _plots.remove(p..dispose());
+                                  _touch();
+                                }),
+                              ),
+                            ],
+                          ),
+                        ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: _plots.length >= 100
+                              ? null
+                              : () => setState(() {
+                                  _plots.add(_PlotRow.empty('Lot ${_plots.length + 1}'));
+                                  _touch();
+                                }),
+                          icon: const Icon(Icons.add_rounded),
+                          label: const Text('Add a plot'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               _Section(
                 title: 'Location',
                 child: Column(
@@ -816,5 +926,37 @@ class _DocumentTile extends StatelessWidget {
         onTap: onPick,
       ),
     );
+  }
+}
+
+/// Text fields for one plot in the plots editor.
+class _PlotRow {
+  _PlotRow(String label, String perches, String price)
+    : label = TextEditingController(text: label),
+      perches = TextEditingController(text: perches),
+      price = TextEditingController(text: price);
+
+  factory _PlotRow.empty(String label) => _PlotRow(label, '', '');
+
+  factory _PlotRow.from(Plot p) => _PlotRow(
+    p.label,
+    p.perches == null ? '' : _ListingFormScreenState._trim(p.perches!),
+    p.price == null ? '' : p.price!.round().toString(),
+  );
+
+  final TextEditingController label;
+  final TextEditingController perches;
+  final TextEditingController price;
+
+  Plot toPlot() => Plot(
+    label: label.text.trim(),
+    perches: double.tryParse(perches.text.replaceAll(',', '').trim()),
+    price: Fmt.parsePrice(price.text),
+  );
+
+  void dispose() {
+    label.dispose();
+    perches.dispose();
+    price.dispose();
   }
 }

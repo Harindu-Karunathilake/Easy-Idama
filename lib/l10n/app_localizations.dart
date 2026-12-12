@@ -408,6 +408,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Boost'**
   String get boost;
+
+  /// No description provided for @toolTransferCosts.
+  ///
+  /// In en, this message translates to:
+  /// **'Stamp duty and transfer costs'**
+  String get toolTransferCosts;
+
+  /// No description provided for @wantedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Buyers are looking for'**
+  String get wantedTitle;
+
+  /// No description provided for @wantedPost.
+  ///
+  /// In en, this message translates to:
+  /// **'Post what you want'**
+  String get wantedPost;
+
+  /// No description provided for @wantedMine.
+  ///
+  /// In en, this message translates to:
+  /// **'Your wanted requests'**
+  String get wantedMine;
+
+  /// No description provided for @wantedRespond.
+  ///
+  /// In en, this message translates to:
+  /// **'I have a match'**
+  String get wantedRespond;
+
+  /// No description provided for @makeOffer.
+  ///
+  /// In en, this message translates to:
+  /// **'Make an offer'**
+  String get makeOffer;
+
+  /// No description provided for @offerAccept.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept'**
+  String get offerAccept;
+
+  /// No description provided for @offerDecline.
+  ///
+  /// In en, this message translates to:
+  /// **'Decline'**
+  String get offerDecline;
+
+  /// No description provided for @offerCounter.
+  ///
+  /// In en, this message translates to:
+  /// **'Counter'**
+  String get offerCounter;
+
+  /// No description provided for @purposeSale.
+  ///
+  /// In en, this message translates to:
+  /// **'For sale'**
+  String get purposeSale;
+
+  /// No description provided for @purposeRent.
+  ///
+  /// In en, this message translates to:
+  /// **'For rent'**
+  String get purposeRent;
+
+  /// No description provided for @purposeLease.
+  ///
+  /// In en, this message translates to:
+  /// **'For lease'**
+  String get purposeLease;
+
+  /// No description provided for @purposeAny.
+  ///
+  /// In en, this message translates to:
+  /// **'Any'**
+  String get purposeAny;
+
+  /// No description provided for @plotsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Plots in this block'**
+  String get plotsTitle;
+
+  /// No description provided for @marketTrends.
+  ///
+  /// In en, this message translates to:
+  /// **'Market trends'**
+  String get marketTrends;
+
+  /// No description provided for @deedCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Get the documents checked'**
+  String get deedCheck;
+
+  /// No description provided for @deedChecks.
+  ///
+  /// In en, this message translates to:
+  /// **'Document checks'**
+  String get deedChecks;
+
+  /// No description provided for @agencyTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'Agency team'**
+  String get agencyTeam;
+
+  /// No description provided for @boostCredits.
+  ///
+  /// In en, this message translates to:
+  /// **'Boost credits'**
+  String get boostCredits;
+
+  /// No description provided for @bulkUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload listings from a spreadsheet'**
+  String get bulkUpload;
+
+  /// No description provided for @scamWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Never pay an advance before you see the property and the deed. Easy Idama will never ask you to pay a seller.'**
+  String get scamWarning;
+
+  /// No description provided for @phoneVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone verified'**
+  String get phoneVerified;
+
+  /// No description provided for @mapLayers.
+  ///
+  /// In en, this message translates to:
+  /// **'Map layers'**
+  String get mapLayers;
 }
 
 class _AppLocalizationsDelegate

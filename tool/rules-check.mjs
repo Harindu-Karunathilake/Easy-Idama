@@ -24,6 +24,7 @@ function val(v) {
   if (typeof v === "number") return {doubleValue: v};
   if (typeof v === "string") return {stringValue: v};
   if (v instanceof Date) return {timestampValue: v.toISOString()};
+  if (Array.isArray(v)) return {arrayValue: {values: v.map(val)}};
   return {mapValue: {fields: fields(v)}};
 }
 function fields(o) { return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, val(v)])); }
@@ -103,6 +104,72 @@ await expect("set boostedUntil on own listing", false, req("PATCH", "Listings/L1
 await expect("read active professional", true, req("GET", "professionals/p1", null));
 await expect("read hidden professional", false, req("GET", "professionals/p2", null));
 await expect("add professional as user", false, req("PATCH", "professionals/p3", A, {name: "Me", active: true}));
+
+// ---------- second growth batch ----------
+const listingDoc = (extra = {}) => ({
+  name: "Plot block", description: "", price: 1000000, category: "Land", district: "Kandy", location: "",
+  imageUrls: ["https://x/1.jpg"], features: [], userId: "alice", status: "approved",
+  verificationStatus: "none", verified: false, featured: false, ...extra,
+});
+await admin("Listings/L2", listingDoc({plots: [{label: "Lot 1"}, {label: "Lot 2"}]}));
+await expect("owner marks a plot sold", true,
+  req("PATCH", "Listings/L2", A, {soldPlots: ["Lot 1"], updatedAt: new Date()}, ["soldPlots", "updatedAt"]));
+await expect("stranger marks a plot sold", false, req("PATCH", "Listings/L2", B, {soldPlots: ["Lot 2"]}, ["soldPlots"]));
+await expect("owner clears photo warning", false,
+  req("PATCH", "Listings/L2", A, {photoWarning: false, status: "pending"}, ["photoWarning", "status"]));
+await expect("new listing for rent", true,
+  req("PATCH", "Listings/L3", A, listingDoc({status: "pending", purpose: "rent", pricePeriod: "month"})));
+await expect("new listing with odd purpose", false,
+  req("PATCH", "Listings/L4", A, listingDoc({status: "pending", purpose: "swap"})));
+await expect("new listing pre-flagged safe", false,
+  req("PATCH", "Listings/L5", A, listingDoc({status: "pending", photoWarning: false})));
+
+await expect("sign up with free credits", false,
+  req("PATCH", "Users/dave", token("dave"), {role: "user", status: "active", boostCredits: 99}));
+await expect("sign up normally", true, req("PATCH", "Users/dave", token("dave"), {role: "user", status: "active"}));
+await expect("give yourself credits", false, req("PATCH", "Users/alice", A, {boostCredits: 99}, ["boostCredits"]));
+await expect("join an agency yourself", false, req("PATCH", "Users/alice", A, {agencyId: "ag1"}, ["agencyId"]));
+await expect("save app language", true, req("PATCH", "Users/alice", A, {language: "si"}, ["language"]));
+await expect("save unknown language", false, req("PATCH", "Users/alice", A, {language: "fr"}, ["language"]));
+
+const offer = (extra = {}) => ({senderId: "bob", receiverId: "alice", text: "Offer", type: "offer", offerAmount: 900000, ...extra});
+await expect("send an offer", true, req("PATCH", "chats/alice_bob/messages/m1", B, offer()));
+await expect("offer of zero", false, req("PATCH", "chats/alice_bob/messages/m2", B, offer({offerAmount: 0})));
+await expect("accept an offer", true, req("PATCH", "chats/alice_bob/messages/m3", A,
+  {senderId: "alice", receiverId: "bob", text: "Accepted", type: "offer_reply", offerId: "m1", offerAction: "accepted"}));
+await expect("reply with odd action", false, req("PATCH", "chats/alice_bob/messages/m4", A,
+  {senderId: "alice", receiverId: "bob", text: "x", type: "offer_reply", offerId: "m1", offerAction: "maybe"}));
+
+const wanted = (extra = {}) => ({userId: "bob", userName: "Bob", category: "Land", district: "Kandy", purpose: "sale",
+  maxPrice: 5000000, note: "", status: "open", createdAt: new Date(), ...extra});
+await expect("post wanted", true, req("PATCH", "wanted/w1", B, wanted()));
+await expect("post wanted for someone else", false, req("PATCH", "wanted/w2", B, wanted({userId: "alice"})));
+await expect("post wanted unverified", false, req("PATCH", "wanted/w3", Bunverified, wanted()));
+await expect("post wanted with fake reach", false, req("PATCH", "wanted/w4", B, wanted({notifiedSellers: 500})));
+await expect("read wanted signed out", true, req("GET", "wanted/w1", null));
+await expect("close own wanted", true, req("PATCH", "wanted/w1", B, {status: "closed"}, ["status"]));
+await expect("close someone else's wanted", false, req("PATCH", "wanted/w1", A, {status: "closed"}, ["status"]));
+
+await admin("stats/landTrends", {districts: {}});
+await expect("read trends signed out", true, req("GET", "stats/landTrends", null));
+await expect("write trends", false, req("PATCH", "stats/landTrends", A, {districts: {}}));
+await expect("add landmark as user", false, req("PATCH", "landmarks/k1", A, {name: "Exit", type: "expressway", lat: 7, lng: 80}));
+await admin("landmarks/k1", {name: "Exit", type: "expressway", lat: 7, lng: 80});
+await expect("read landmark signed out", true, req("GET", "landmarks/k1", null));
+
+await admin("deedChecks/d1", {userId: "bob", listingId: "L1", amount: 7500, status: "paid"});
+await expect("read own deed check", true, req("GET", "deedChecks/d1", B));
+await expect("read someone else's deed check", false, req("GET", "deedChecks/d1", A));
+await expect("book a deed check without paying", false,
+  req("PATCH", "deedChecks/d2", B, {userId: "bob", listingId: "L1", amount: 0, status: "paid"}));
+await expect("mark own check completed", false, req("PATCH", "deedChecks/d1", B, {status: "completed"}, ["status"]));
+
+await admin("agencies/ag1", {name: "Team", ownerId: "alice", memberIds: ["alice"]});
+await expect("member reads agency", true, req("GET", "agencies/ag1", A));
+await expect("outsider reads agency", false, req("GET", "agencies/ag1", B));
+await expect("add yourself to an agency", false,
+  req("PATCH", "agencies/ag1", B, {memberIds: ["alice", "bob"]}, ["memberIds"]));
+await expect("read photo hashes", false, req("GET", "photoHashes/h1", A));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

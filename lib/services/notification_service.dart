@@ -12,6 +12,9 @@ import '../screens/admin/verification_queue_screen.dart';
 import '../screens/chat/chat_screen.dart';
 import '../screens/listing/listing_detail_screen.dart';
 import 'user_service.dart';
+import '../screens/deed_check/deed_checks_screen.dart';
+import '../screens/wanted/wanted_screen.dart';
+import '../screens/agent/agent_tools_screen.dart';
 
 /// Push notifications (FCM) and the in-app notification inbox.
 class NotificationService {
@@ -106,6 +109,14 @@ class NotificationService {
       navigator.push(MaterialPageRoute(builder: (_) => const VerificationQueueScreen()));
     } else if (type == 'admin_report') {
       navigator.push(MaterialPageRoute(builder: (_) => const AdminReportsScreen()));
+    } else if (type == 'admin_deed_check') {
+      navigator.push(MaterialPageRoute(builder: (_) => const DeedChecksScreen(admin: true)));
+    } else if (type == 'deed_check') {
+      navigator.push(MaterialPageRoute(builder: (_) => const DeedChecksScreen()));
+    } else if (type == 'wanted_match') {
+      navigator.push(MaterialPageRoute(builder: (_) => const WantedScreen()));
+    } else if (type == 'credits_added' || type == 'agency_added') {
+      navigator.push(MaterialPageRoute(builder: (_) => const AgentToolsScreen()));
     } else if (listingId != null) {
       navigator.push(MaterialPageRoute(builder: (_) => ListingDetailScreen(listingId: listingId)));
     }

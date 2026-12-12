@@ -65,18 +65,35 @@ from <a href="https://unsplash.com">Unsplash</a>, credited in
   districts interest you, then Home shows **Picked for you** (editable any
   time under Settings > Your interests)
 - Home feed with featured and latest listings, infinite scroll
-- Search by keyword, type, district, price and size (perches/acres/sq ft
-  converted automatically), verified-only, four sort orders, recent searches
+- Search by keyword, type, **for sale / rent / lease**, district, price and
+  size (perches/acres/sq ft converted automatically), verified-only, four
+  sort orders, recent searches
+- **Wanted requests:** post what you're looking for (type, area, budget,
+  size); sellers with a matching live listing get a push and reply in chat
+  (Account > Buyers are looking for)
+- **Make an offer** in chat: the seller can accept, counter or decline, and
+  each offer shows its outcome
+- **Market trends:** median land price per perch by district for the last
+  12 months, worked out nightly from listings on Easy Idama
+- **Scam protection:** a warning under chat messages that ask for an advance,
+  deposit or bank transfer; a warning on listings whose photos also appear in
+  another seller's listing; a **Phone verified** badge on seller profiles
 - **Saved searches with alerts:** tap the bell in Search and get a push as
   soon as a matching listing goes live (Account > Saved searches and alerts)
 - **Price-drop alerts** for listings you saved
-- Map view (OpenStreetMap) with price pins, "my location" and directions
+- Map view (OpenStreetMap) with price pins, "my location", directions and a
+  **landmarks layer** (expressway exits, stations, hospitals, added by admins)
 - Listing page: photo gallery with zoom, price per perch, features, map,
   seller card, share, report, similar listings in the district, plus buyer
   tools:
   - **Price compared with the area:** this listing's price per perch against
     the median of at least 3 similar live listings in the district
   - **Loan repayment estimate** with deposit, interest and term sliders
+  - **Stamp duty and transfer costs:** stamp duty (3% of the first
+    Rs 100,000, 4% of the rest) plus a notary fee estimate
+  - **Document check:** pay through PayHere and a lawyer from the directory
+    checks the deed and survey plan; progress and the report show under
+    Account > Document checks
   - **What's nearby:** distance to the nearest towns, and one-tap map
     searches for schools, hospitals, banks and shops
   - **Before you buy** checklist (deed, survey plan, street line, approvals,
@@ -93,10 +110,18 @@ from <a href="https://unsplash.com">Unsplash</a>, credited in
   cover photo, price, title, type, size, place, verified badge and key
   features, and opens the listing in the app when it is installed
 - In-app chat with unread counts, viewing requests, block and report
-- Push notifications and an in-app notification inbox
+- Push notifications and an in-app notification inbox, sent in the language
+  you picked (English, Sinhala or Tamil)
+- **Website:** `/browse`, `/browse/<district>` and `/browse/<district>/<type>`
+  list live listings for people without the app and for search engines, with
+  a `/sitemap.xml`
 
 **For sellers**
 
+- **Rentals and leases:** list for sale, rent or lease, with rent per month,
+  per year or for the whole term
+- **Plot subdivisions:** sell a block in lots; each plot has its size and
+  price, cards show "From Rs …", and you tick plots off as they sell
 - Sell flow: up to 10 photos (gallery or camera), map pin, features, phone,
   private deed and survey plan uploads; every new or edited listing goes to
   admin review
@@ -108,14 +133,22 @@ from <a href="https://unsplash.com">Unsplash</a>, credited in
   select several and mark them sold or delete them at once
 - **Agent accounts:** turn on "I'm a property agent" in Edit profile to show
   an agency name and Agent badge on your public profile
+- **Agent tools** (Account > Agent tools): buy **boost credits** in packs at
+  a lower price per boost and spend them from Boost; **upload up to 50
+  listings from a CSV spreadsheet**; create an **agency team**, add agents by
+  email and see the whole team
 
 **For admins**
 
 - Dashboard counts, review queue, verification queue with document viewer,
   reports (with a push to admins for every new report), users (roles,
   suspend, delete), all listings (feature, delete, upgrade first-version
-  listings), the lawyers and surveyors directory, and settings for the
-  verification fee, boost prices and minimum app version
+  listings), the lawyers and surveyors directory, document checks (assign a
+  lawyer, post the report), map landmarks, a market-trends refresh, and
+  settings for the verification fee, boost prices, credit packs, document
+  check fee and minimum app version
+- Crash reports (Firebase Crashlytics) and usage analytics (Firebase
+  Analytics: listing views, searches, offers, wanted posts) in release builds
 
 **Everywhere**
 
@@ -206,8 +239,9 @@ cd functions && npm ci && npm test && cd ..
 firebase emulators:exec --only firestore "node tool/rules-check.mjs firestore.rules"
 ```
 
-The last line runs about 30 allow/deny checks on the security rules (reviews
-only after a chat, one view at a time, no self-set boosts, and so on).
+The last line runs about 65 allow/deny checks on the security rules (reviews
+only after a chat, one view at a time, no self-set boosts or credits, offers
+must have an amount, wanted posts can't fake their reach, and so on).
 
 ## Firebase setup
 
@@ -305,9 +339,23 @@ get a neutral "not available" page. The HTML is built in
 | Listing stats | `listingStats/{listingId}` | The app adds one view at a time; `onFavoriteWritten` counts saves; the first message per buyer counts as an enquiry |
 | Boosts | `Listings/{id}.featured`, `boostedUntil` | `payhereNotify` after a paid `listing_boost`; `expireBoosts` ends them |
 | Directory | `professionals/{id}` | Admins (Admin > Lawyers and surveyors); buyers see active entries |
-| Language | On the device | Settings > Language. Strings live in `lib/l10n/app_*.arb`; the Sinhala and Tamil text needs a native speaker's review before launch |
+| Language | On the device, and `Users/{uid}.language` | Settings > Language. App strings live in `lib/l10n/app_*.arb`; push text lives in `functions/src/i18n.js`. The Sinhala and Tamil text needs a native speaker's review before launch |
+| Rentals and plots | `Listings/{id}.purpose`, `pricePeriod`, `plots`, `soldPlots` | The seller; owners can tick plots sold without sending the listing back to review |
+| Wanted requests | `wanted/{id}` | The buyer; `onWantedCreated` tells up to 25 sellers with a matching live listing |
+| Offers | `chats/{id}/messages` (`type: offer`, `offer_reply`) | Chat participants; messages can't be edited, so a reply points at the offer |
+| Market trends | `stats/landTrends` | `refreshTrends` every night at 03:00 (or Admin > Refresh market trends) |
+| Copied photos | `photoHashes/{md5}`, `Listings/{id}.photoWarning` | `onListingCreated` and `onListingUpdated` compare each photo's Storage md5 |
+| Phone verified | `PublicProfiles/{uid}.phoneVerified` | `onUserWritten`, from the phone number on the Firebase Auth account |
+| Document checks | `deedChecks/{orderId}` | `payhereNotify` after a paid `deed_check`; admins update the status and report; `onDeedCheckUpdated` notifies the buyer |
+| Boost credits | `Users/{uid}.boostCredits` | `payhereNotify` after a paid `boost_credits` pack; `useBoostCredit` spends one |
+| Bulk upload | `Listings` (`bulkUpload: true`) | `bulkCreateListings` (agents only, 50 rows, checked by `listingFromRow`) |
+| Agency teams | `agencies/{id}`, `Users/{uid}.agencyId` | `createAgency`, `addAgencyMember`, `removeAgencyMember` only |
+| Landmarks | `landmarks/{id}` | Admins (Admin > Map landmarks) |
+| Website pages | Hosting rewrites `/browse/**` and `/sitemap.xml` | `browsePage` and `sitemap` functions, cached by the CDN for an hour |
 
-Push notification text from Cloud Functions is still English only.
+Flood and landslide zones are not on the map yet: they need a trustworthy
+source (for example the Disaster Management Centre or NBRO) before we show
+them to buyers.
 
 ## Releases and auto-update
 
