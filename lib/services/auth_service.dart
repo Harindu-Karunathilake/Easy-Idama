@@ -6,8 +6,8 @@ import 'user_service.dart';
 
 class AuthService {
   AuthService({FirebaseAuth? auth, UserService? users})
-      : _auth = auth ?? FirebaseAuth.instance,
-        _users = users ?? UserService();
+    : _auth = auth ?? FirebaseAuth.instance,
+      _users = users ?? UserService();
 
   final FirebaseAuth _auth;
   final UserService _users;
@@ -19,20 +19,56 @@ class AuthService {
   }
 
   /// Creates the account, its profile document, and sends a verification email.
-  Future<void> signUp({
-    required String name,
-    required String email,
-    required String password,
-  }) async {
-    final cred = await _auth.createUserWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
-    );
+  Future<void> signUp({required String name, required String email, required String password}) async {
+    final cred = await _auth.createUserWithEmailAndPassword(email: email.trim(), password: password);
     final user = cred.user!;
     await user.updateDisplayName(name.trim());
     await _users.ensureProfile(user, name: name);
     await user.sendEmailVerification();
   }
+
+  /// Texts a code to [phoneNumber] (E.164, e.g. +94771234567). On Android the
+  /// code may be read automatically, in which case [onAutoVerified] runs and
+  /// the user is already signed in.
+  Future<void> sendPhoneCode({
+    required String phoneNumber,
+    required void Function(String verificationId, int? resendToken) onCodeSent,
+    required void Function(Object error) onError,
+    required void Function() onAutoVerified,
+    int? resendToken,
+  }) {
+    return _auth.verifyPhoneNumber(
+      phoneNumber: phoneNumber,
+      forceResendingToken: resendToken,
+      timeout: const Duration(seconds: 60),
+      verificationCompleted: (credential) async {
+        try {
+          await _signInWithPhone(credential);
+          onAutoVerified();
+        } catch (e) {
+          onError(e);
+        }
+      },
+      verificationFailed: onError,
+      codeSent: onCodeSent,
+      codeAutoRetrievalTimeout: (_) {},
+    );
+  }
+
+  /// Signs in with the SMS code. Returns true for a brand-new account.
+  Future<bool> confirmPhoneCode(String verificationId, String code) =>
+      _signInWithPhone(PhoneAuthProvider.credential(verificationId: verificationId, smsCode: code.trim()));
+
+  Future<bool> _signInWithPhone(PhoneAuthCredential credential) async {
+    final result = await _auth.signInWithCredential(credential);
+    final user = result.user!;
+    await _users.ensureProfile(user);
+    return result.additionalUserInfo?.isNewUser ?? false;
+  }
+
+  /// Phone-number accounts have no password.
+  bool get hasPassword =>
+      _auth.currentUser?.providerData.any((p) => p.providerId == EmailAuthProvider.PROVIDER_ID) ?? false;
 
   Future<void> sendVerificationEmail() async {
     await _auth.currentUser?.sendEmailVerification();
@@ -59,9 +95,7 @@ class AuthService {
   Future<void> reauthenticate(String password) async {
     final user = _auth.currentUser;
     if (user == null || user.email == null) return;
-    await user.reauthenticateWithCredential(
-      EmailAuthProvider.credential(email: user.email!, password: password),
-    );
+    await user.reauthenticateWithCredential(EmailAuthProvider.credential(email: user.email!, password: password));
   }
 
   Future<void> changePassword({required String current, required String next}) async {
@@ -78,8 +112,9 @@ class AuthService {
   }
 
   /// Deletes listings, files, profile and the login itself (server-side).
+  /// Phone-number accounts have no password to re-enter.
   Future<void> deleteAccount(String password) async {
-    await reauthenticate(password);
+    if (hasPassword) await reauthenticate(password);
     await FirebaseFunctions.instanceFor(region: AppConfig.functionsRegion)
         .httpsCallable('deleteMyAccount')
         .call<Map<String, dynamic>>();

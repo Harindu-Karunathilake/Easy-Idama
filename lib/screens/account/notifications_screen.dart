@@ -21,15 +21,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   late final Stream<List<AppNotification>>? _stream = _uid == null ? null : _service.watch(_uid);
 
   static IconData _icon(String type) => switch (type) {
-        'chat' => Icons.chat_bubble_outline_rounded,
-        'listing_approved' => Icons.check_circle_outline_rounded,
-        'listing_rejected' => Icons.error_outline_rounded,
-        'verification_approved' => Icons.verified_outlined,
-        'verification_pending' => Icons.hourglass_top_rounded,
-        'verification_rejected' => Icons.gpp_maybe_outlined,
-        'admin_listing' || 'admin_verification' => Icons.admin_panel_settings_outlined,
-        _ => Icons.notifications_none_rounded,
-      };
+    'chat' => Icons.chat_bubble_outline_rounded,
+    'listing_approved' => Icons.check_circle_outline_rounded,
+    'listing_rejected' => Icons.error_outline_rounded,
+    'verification_approved' => Icons.verified_outlined,
+    'verification_pending' => Icons.hourglass_top_rounded,
+    'verification_rejected' => Icons.gpp_maybe_outlined,
+    'admin_listing' || 'admin_verification' || 'admin_report' => Icons.admin_panel_settings_outlined,
+    'saved_search' => Icons.manage_search_rounded,
+    'price_drop' => Icons.trending_down_rounded,
+    'listing_boosted' => Icons.rocket_launch_outlined,
+    _ => Icons.notifications_none_rounded,
+  };
 
   @override
   Widget build(BuildContext context) {

@@ -11,16 +11,15 @@ import 'storage_paths.dart';
 
 class UserService {
   UserService({FirebaseFirestore? db, FirebaseStorage? storage})
-      : _db = db ?? FirebaseFirestore.instance,
-        _storage = storage ?? FirebaseStorage.instance;
+    : _db = db ?? FirebaseFirestore.instance,
+      _storage = storage ?? FirebaseStorage.instance;
 
   final FirebaseFirestore _db;
   final FirebaseStorage _storage;
 
   DocumentReference<Map<String, dynamic>> _doc(String uid) => _db.collection('Users').doc(uid);
 
-  Stream<AppUser?> watch(String uid) =>
-      _doc(uid).snapshots().map((s) => s.exists ? AppUser.fromDoc(s) : null);
+  Stream<AppUser?> watch(String uid) => _doc(uid).snapshots().map((s) => s.exists ? AppUser.fromDoc(s) : null);
 
   /// Creates the profile if it doesn't exist yet (new sign-ups, and accounts
   /// from before profiles existed). Safe to call more than once.
@@ -32,9 +31,7 @@ class UserService {
       try {
         await ref.set({
           'uid': user.uid,
-          'name': wantedName.isNotEmpty
-              ? wantedName
-              : (user.email?.split('@').first ?? 'EasyIdama user'),
+          'name': wantedName.isNotEmpty ? wantedName : (user.email?.split('@').first ?? 'EasyIdama user'),
           'email': user.email ?? '',
           'role': 'user',
           'status': 'active',
@@ -52,10 +49,20 @@ class UserService {
     }
   }
 
-  Future<void> updateProfile(String uid, {required String name, String? phone}) async {
+  Future<void> updateProfile(
+    String uid, {
+    required String name,
+    String? phone,
+    bool? isAgent,
+    String? agencyName,
+    String? bio,
+  }) async {
     await _doc(uid).update({
       'name': name.trim(),
       'phone': (phone ?? '').trim().isEmpty ? null : phone!.trim(),
+      'isAgent': ?isAgent,
+      if (agencyName != null) 'agencyName': agencyName.trim(),
+      if (bio != null) 'bio': bio.trim(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
     await FirebaseAuth.instance.currentUser?.updateDisplayName(name.trim());
@@ -64,13 +71,15 @@ class UserService {
   Future<String> uploadAvatar(String uid, XFile file) async {
     final ext = StoragePaths.extensionOf(file.name);
     final ref = _storage.ref(StoragePaths.avatar(uid, 'avatar_${DateTime.now().millisecondsSinceEpoch}.$ext'));
-    await ref.putFile(
-      File(file.path),
-      SettableMetadata(contentType: StoragePaths.contentTypeFor(file.name)),
-    );
+    await ref.putFile(File(file.path), SettableMetadata(contentType: StoragePaths.contentTypeFor(file.name)));
     final url = await ref.getDownloadURL();
     await _doc(uid).update({'profileImageUrl': url, 'updatedAt': FieldValue.serverTimestamp()});
     return url;
+  }
+
+  /// Language for push notifications sent by Cloud Functions.
+  Future<void> setLanguage(String uid, String code) async {
+    await _doc(uid).update({'language': code});
   }
 
   Future<void> setNotificationsEnabled(String uid, bool enabled) async {
@@ -90,7 +99,9 @@ class UserService {
       // ignore: deprecated_member_use
       final token = await FirebaseMessaging.instance.getToken();
       if (token != null) {
-        await _doc(uid).update({'fcmTokens': FieldValue.arrayRemove([token])});
+        await _doc(uid).update({
+          'fcmTokens': FieldValue.arrayRemove([token]),
+        });
       }
       // ignore: deprecated_member_use
       await FirebaseMessaging.instance.deleteToken();

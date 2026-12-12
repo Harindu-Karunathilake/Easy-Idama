@@ -6,11 +6,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/ui.dart';
 import '../models/app_notification.dart';
+import '../screens/admin/admin_reports_screen.dart';
 import '../screens/admin/listing_review_screen.dart';
 import '../screens/admin/verification_queue_screen.dart';
 import '../screens/chat/chat_screen.dart';
 import '../screens/listing/listing_detail_screen.dart';
 import 'user_service.dart';
+import '../screens/deed_check/deed_checks_screen.dart';
+import '../screens/wanted/wanted_screen.dart';
+import '../screens/agent/agent_tools_screen.dart';
 
 /// Push notifications (FCM) and the in-app notification inbox.
 class NotificationService {
@@ -63,9 +67,7 @@ class NotificationService {
       if (token != null) await users.saveDeviceToken(uid, token);
       await _tokenSub?.cancel();
       // ignore: deprecated_member_use
-      _tokenSub = FirebaseMessaging.instance.onTokenRefresh.listen(
-        (t) => users.saveDeviceToken(uid, t),
-      );
+      _tokenSub = FirebaseMessaging.instance.onTokenRefresh.listen((t) => users.saveDeviceToken(uid, t));
     } catch (e) {
       debugPrint('Push registration failed: $e');
     }
@@ -105,6 +107,16 @@ class NotificationService {
       navigator.push(MaterialPageRoute(builder: (_) => const ListingReviewScreen()));
     } else if (type == 'admin_verification') {
       navigator.push(MaterialPageRoute(builder: (_) => const VerificationQueueScreen()));
+    } else if (type == 'admin_report') {
+      navigator.push(MaterialPageRoute(builder: (_) => const AdminReportsScreen()));
+    } else if (type == 'admin_deed_check') {
+      navigator.push(MaterialPageRoute(builder: (_) => const DeedChecksScreen(admin: true)));
+    } else if (type == 'deed_check') {
+      navigator.push(MaterialPageRoute(builder: (_) => const DeedChecksScreen()));
+    } else if (type == 'wanted_match') {
+      navigator.push(MaterialPageRoute(builder: (_) => const WantedScreen()));
+    } else if (type == 'credits_added' || type == 'agency_added') {
+      navigator.push(MaterialPageRoute(builder: (_) => const AgentToolsScreen()));
     } else if (listingId != null) {
       navigator.push(MaterialPageRoute(builder: (_) => ListingDetailScreen(listingId: listingId)));
     }
@@ -113,17 +125,15 @@ class NotificationService {
   CollectionReference<Map<String, dynamic>> _inbox(String uid) =>
       _db.collection('Users').doc(uid).collection('notifications');
 
-  Stream<List<AppNotification>> watch(String uid) => _inbox(uid)
-      .orderBy('createdAt', descending: true)
-      .limit(50)
-      .snapshots()
-      .map((s) => s.docs.map(AppNotification.fromDoc).toList());
+  Stream<List<AppNotification>> watch(String uid) =>
+      _inbox(uid)
+          .orderBy('createdAt', descending: true)
+          .limit(50)
+          .snapshots()
+          .map((s) => s.docs.map(AppNotification.fromDoc).toList());
 
-  Stream<int> watchUnreadCount(String uid) => _inbox(uid)
-      .where('read', isEqualTo: false)
-      .limit(99)
-      .snapshots()
-      .map((s) => s.size);
+  Stream<int> watchUnreadCount(String uid) =>
+      _inbox(uid).where('read', isEqualTo: false).limit(99).snapshots().map((s) => s.size);
 
   Future<void> markRead(String uid, String id) => _inbox(uid).doc(id).update({'read': true});
 
