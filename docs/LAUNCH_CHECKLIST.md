@@ -14,7 +14,16 @@ publishing to Google Play.
       test numbers added for reviewers; SMS cost included in the budget alert
 - [ ] `firebase deploy --only firestore,storage,functions` done, and the new
       indexes (Firestore > Indexes) show as enabled, not building
-- [ ] Cloud Scheduler API enabled (the hourly `expireBoosts` job needs it)
+- [ ] Cloud Scheduler API enabled (the hourly `expireBoosts` and nightly
+      `refreshTrends` jobs need it)
+- [ ] Hosting deployed (`firebase deploy --only hosting`) so `/browse` and
+      `/sitemap.xml` reach the functions; sitemap submitted in Google Search
+      Console
+- [ ] Crashlytics and Analytics turned on in the Firebase console; Analytics
+      data retention set; first crash from a release build shows up
+- [ ] A few landmarks added (Admin > Map landmarks) for the main districts
+- [ ] Sinhala and Tamil push texts in `functions/src/i18n.js` reviewed by a
+      native speaker, along with `lib/l10n/app_si.arb` and `app_ta.arb`
 - [ ] Functions region matches the Firestore location
 - [ ] First admin account set (`Users/<uid>.role = "admin"`)
 - [ ] Old listings upgraded from Admin > All listings, then reviewed
@@ -34,6 +43,10 @@ publishing to Google Play.
       end to end (listing shows in Featured, ends after the boost period)
 - [ ] Refund policy for boosts written down (for example, listing removed by
       moderators during a boost)
+- [ ] Credit pack prices and the document check fee agreed and set in Admin >
+      App settings; sandbox purchase of each completed end to end
+- [ ] Lawyers agreed to take document checks, with a turnaround time and fee
+      split; refund policy for checks that can't be done
 
 ## Releases
 

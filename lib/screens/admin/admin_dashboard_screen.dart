@@ -9,6 +9,10 @@ import 'admin_settings_screen.dart';
 import 'admin_users_screen.dart';
 import 'listing_review_screen.dart';
 import 'verification_queue_screen.dart';
+import '../../core/ui.dart';
+import '../../services/market_service.dart';
+import '../deed_check/deed_checks_screen.dart';
+import 'admin_landmarks_screen.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -138,6 +142,34 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         subtitle: const Text('Directory shown to buyers'),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => _open(const AdminProfessionalsScreen()),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.fact_check_outlined),
+                        title: const Text('Document checks'),
+                        subtitle: const Text('Paid deed checks to assign to lawyers'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _open(const DeedChecksScreen(admin: true)),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.place_outlined),
+                        title: const Text('Map landmarks'),
+                        subtitle: const Text('Expressway exits, stations and hospitals on the map'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _open(const AdminLandmarksScreen()),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.insights_outlined),
+                        title: const Text('Refresh market trends'),
+                        subtitle: const Text('Runs every night; refresh now after a big import'),
+                        trailing: const Icon(Icons.refresh_rounded),
+                        onTap: () async {
+                          try {
+                            await MarketService().refreshTrends();
+                            showSnack('Market trends updated.');
+                          } catch (e) {
+                            showError(e);
+                          }
+                        },
                       ),
                       ListTile(
                         leading: const Icon(Icons.tune_rounded),

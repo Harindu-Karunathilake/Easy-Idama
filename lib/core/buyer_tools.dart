@@ -12,6 +12,24 @@ double monthlyRepayment({required double principal, required double annualRatePe
   return principal * r / (1 - math.pow(1 + r, -n));
 }
 
+/// Costs on top of the price when buying: stamp duty (3% of the first
+/// Rs 100,000 and 4% of the rest, the usual provincial rate) and an estimate
+/// of the notary's fee. Rates differ by province and notary.
+class TransferCosts {
+  const TransferCosts({required this.stampDuty, required this.notaryFee});
+
+  final double stampDuty;
+  final double notaryFee;
+
+  double get total => stampDuty + notaryFee;
+}
+
+TransferCosts transferCosts(double price, {double notaryPercent = 1}) {
+  if (price <= 0) return const TransferCosts(stampDuty: 0, notaryFee: 0);
+  final stamp = price <= 100000 ? price * 0.03 : 3000 + (price - 100000) * 0.04;
+  return TransferCosts(stampDuty: stamp, notaryFee: price * notaryPercent / 100);
+}
+
 /// How a listing's price per perch compares with similar live listings in the
 /// same district and category.
 class AreaPriceInsight {

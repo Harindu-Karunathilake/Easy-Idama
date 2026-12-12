@@ -29,6 +29,9 @@ class AppConfig {
   /// charges its own value.
   static const defaultVerificationFeeLkr = 2500;
 
+  /// Must match DEFAULT_DEED_CHECK_FEE in functions/src/market.js.
+  static const int defaultDeedCheckFeeLkr = 7500;
+
   /// GitHub repository whose Releases carry the APK (see
   /// .github/workflows/release.yml). Must be public for update checks.
   static const githubRepo = 'Harindu-Karunathilake/Easy-Idama';

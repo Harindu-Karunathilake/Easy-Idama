@@ -85,6 +85,24 @@ class _FilterSheetState extends State<_FilterSheet> {
                 controller: scroll,
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 children: [
+                  _label('Buy or rent'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final (key, label) in [
+                        (null, 'Any'),
+                        ('sale', 'For sale'),
+                        ('rent', 'For rent'),
+                        ('lease', 'For lease'),
+                      ])
+                        ChoiceChip(
+                          label: Text(label),
+                          selected: _f.purpose == key,
+                          onSelected: (_) => setState(() => _f = _f.copyWith(purpose: () => key)),
+                        ),
+                    ],
+                  ),
                   _label('Property type'),
                   Wrap(
                     spacing: 8,

@@ -14,6 +14,7 @@ import '../../widgets/badges.dart';
 import '../../widgets/common.dart';
 import '../../widgets/listing_card.dart';
 import '../auth/auth_guard.dart';
+import '../../l10n/l10n.dart';
 
 /// Public page for a seller or agent: who they are, how long they've been on
 /// Easy Idama, their rating, how quickly they reply, and their live listings.
@@ -123,6 +124,14 @@ class _SellerProfileScreenState extends State<SellerProfileScreen> {
                             label: p!.agencyName.isEmpty ? 'Property agent' : 'Agent · ${p.agencyName}',
                             color: theme.colorScheme.primary,
                             icon: Icons.badge_outlined,
+                          ),
+                        ],
+                        if (p?.phoneVerified ?? false) ...[
+                          const SizedBox(height: 4),
+                          Pill(
+                            label: context.l10n.phoneVerified,
+                            color: AppColors.verified,
+                            icon: Icons.verified_user_outlined,
                           ),
                         ],
                         if (p?.joinedAt != null) ...[

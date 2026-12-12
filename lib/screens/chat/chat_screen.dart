@@ -4,8 +4,10 @@ import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../core/formatters.dart';
 import '../../core/ui.dart';
+import '../../l10n/l10n.dart';
 import '../../models/chat.dart';
 import '../../models/listing.dart';
+import '../../services/analytics.dart';
 import '../../services/chat_service.dart';
 import '../../services/report_service.dart';
 import '../../state/session.dart';
@@ -90,6 +92,44 @@ class _ChatScreenState extends State<ChatScreen> {
       showError(e);
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _sendOffer(ChatParticipant other, {double? suggested, required bool firstMessage}) async {
+    final amount = await _askAmount(context, suggested ?? widget.listing?.price);
+    if (amount == null || !mounted) return;
+    final me = context.read<Session>().asParticipant;
+    if (me == null) return;
+    try {
+      await _chat.send(
+        me: me,
+        other: other,
+        text: 'I would like to offer ${Fmt.price(amount)}.',
+        offerAmount: amount,
+        listingId: firstMessage ? widget.listing?.id : null,
+        listingTitle: widget.listing?.title,
+      );
+      Analytics.log('make_offer');
+    } catch (e) {
+      showError(e);
+    }
+  }
+
+  Future<void> _replyToOffer(ChatParticipant other, ChatMessage offer, String action) async {
+    final me = context.read<Session>().asParticipant;
+    if (me == null) return;
+    try {
+      await _chat.send(
+        me: me,
+        other: other,
+        text: action == 'accepted'
+            ? 'Offer of ${Fmt.price(offer.offerAmount)} accepted. Let us agree the next steps.'
+            : 'Offer of ${Fmt.price(offer.offerAmount)} declined.',
+        offerId: offer.id,
+        offerAction: action,
+      );
+    } catch (e) {
+      showError(e);
     }
   }
 
@@ -201,6 +241,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         if (snap.hasError) return const ErrorState();
                         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
                         final messages = snap.data!;
+                        final offers = offerStates(messages);
                         if (messages.isEmpty) {
                           return EmptyState(
                             icon: Icons.waving_hand_outlined,
@@ -225,7 +266,15 @@ class _ChatScreenState extends State<ChatScreen> {
                             return Column(
                               children: [
                                 if (showDay && m.sentAt != null) _DayDivider(m.sentAt!),
-                                _Bubble(message: m, mine: m.senderId == me),
+                                _Bubble(
+                                  message: m,
+                                  mine: m.senderId == me,
+                                  offerState: offers[m.id],
+                                  onAccept: () => _replyToOffer(other, m, 'accepted'),
+                                  onDecline: () => _replyToOffer(other, m, 'declined'),
+                                  onCounter: () =>
+                                      _sendOffer(other, suggested: m.offerAmount, firstMessage: false),
+                                ),
                               ],
                             );
                           },
@@ -242,6 +291,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       controller: _text,
                       sending: _sending,
                       onSend: () => _send(other, firstMessage: thread == null),
+                      onOffer: () => _sendOffer(other, firstMessage: thread == null),
                     ),
                 ],
               ),
@@ -344,10 +394,21 @@ class _DayDivider extends StatelessWidget {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, required this.mine});
+  const _Bubble({
+    required this.message,
+    required this.mine,
+    this.offerState,
+    this.onAccept,
+    this.onDecline,
+    this.onCounter,
+  });
 
   final ChatMessage message;
   final bool mine;
+  final OfferState? offerState;
+  final VoidCallback? onAccept;
+  final VoidCallback? onDecline;
+  final VoidCallback? onCounter;
 
   @override
   Widget build(BuildContext context) {
@@ -356,6 +417,40 @@ class _Bubble extends StatelessWidget {
     final bg = mine ? scheme.primary : scheme.surfaceContainerHighest;
     final fg = mine ? scheme.onPrimary : scheme.onSurface;
     final viewing = message.type == MessageType.viewingRequest;
+    final offer = message.type == MessageType.offer;
+    final warn = !mine && looksLikeAdvancePayment(message.text);
+    final bubble = _bubble(context, theme, bg, fg, viewing, offer);
+    if (!warn) return bubble;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        bubble,
+        Container(
+          margin: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: scheme.errorContainer,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.shield_outlined, size: 18, color: scheme.onErrorContainer),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  context.l10n.scamWarning,
+                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onErrorContainer),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _bubble(BuildContext context, ThemeData theme, Color bg, Color fg, bool viewing, bool offer) {
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
@@ -392,7 +487,47 @@ class _Bubble extends StatelessWidget {
                       ],
                     ),
                   ),
+                if (offer)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.local_offer_outlined, size: 16, color: fg),
+                        const SizedBox(width: 6),
+                        Text(
+                          Fmt.price(message.offerAmount),
+                          style: theme.textTheme.titleMedium?.copyWith(color: fg, fontWeight: FontWeight.w800),
+                        ),
+                      ],
+                    ),
+                  ),
                 SelectableText(message.text, style: theme.textTheme.bodyMedium?.copyWith(color: fg)),
+                if (offer && offerState != null && offerState != OfferState.open)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      switch (offerState!) {
+                        OfferState.accepted => '✓ Accepted',
+                        OfferState.declined => '✗ Declined',
+                        OfferState.countered => '↺ Countered',
+                        OfferState.open => '',
+                      },
+                      style: theme.textTheme.labelMedium?.copyWith(color: fg, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                if (offer && !mine && offerState == OfferState.open)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Wrap(
+                      spacing: 6,
+                      children: [
+                        FilledButton.tonal(onPressed: onAccept, child: Text(context.l10n.offerAccept)),
+                        OutlinedButton(onPressed: onCounter, child: Text(context.l10n.offerCounter)),
+                        TextButton(onPressed: onDecline, child: Text(context.l10n.offerDecline)),
+                      ],
+                    ),
+                  ),
                 const SizedBox(height: 2),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
@@ -417,11 +552,12 @@ class _Bubble extends StatelessWidget {
 }
 
 class _Composer extends StatelessWidget {
-  const _Composer({required this.controller, required this.sending, required this.onSend});
+  const _Composer({required this.controller, required this.sending, required this.onSend, required this.onOffer});
 
   final TextEditingController controller;
   final bool sending;
   final VoidCallback onSend;
+  final VoidCallback onOffer;
 
   @override
   Widget build(BuildContext context) {
@@ -437,6 +573,11 @@ class _Composer extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            IconButton(
+              tooltip: context.l10n.makeOffer,
+              onPressed: onOffer,
+              icon: const Icon(Icons.local_offer_outlined),
+            ),
             Expanded(
               child: TextField(
                 controller: controller,
@@ -468,4 +609,32 @@ class _Composer extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<double?> _askAmount(BuildContext context, double? suggested) {
+  final controller = TextEditingController(text: suggested == null || suggested <= 0 ? '' : suggested.round().toString());
+  return showDialog<double>(
+    context: context,
+    builder: (context) {
+      void submit() {
+        final v = double.tryParse(controller.text.replaceAll(',', '').trim());
+        if (v != null && v > 0) Navigator.pop(context, v);
+      }
+
+      return AlertDialog(
+        title: Text(context.l10n.makeOffer),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(prefixText: 'Rs ', hintText: 'Your offer'),
+          onSubmitted: (_) => submit(),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: submit, child: Text(context.l10n.makeOffer)),
+        ],
+      );
+    },
+  );
 }

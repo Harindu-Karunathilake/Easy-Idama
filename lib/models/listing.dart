@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/constants.dart';
+import '../core/formatters.dart';
 
 enum ListingStatus {
   pending,
@@ -44,6 +45,59 @@ enum VerificationStatus {
   };
 }
 
+/// Sale, rent or lease. Older listings have no purpose and are for sale.
+enum ListingPurpose {
+  sale('sale', 'For sale'),
+  rent('rent', 'For rent'),
+  lease('lease', 'For lease');
+
+  const ListingPurpose(this.key, this.label);
+  final String key;
+  final String label;
+
+  static ListingPurpose parse(Object? raw) =>
+      ListingPurpose.values.firstWhere((p) => p.key == raw, orElse: () => ListingPurpose.sale);
+}
+
+/// What the price covers: the whole sale, or rent per month or year.
+enum PricePeriod {
+  total('total', ''),
+  month('month', ' / month'),
+  year('year', ' / year');
+
+  const PricePeriod(this.key, this.suffix);
+  final String key;
+  final String suffix;
+
+  static PricePeriod parse(Object? raw) =>
+      PricePeriod.values.firstWhere((p) => p.key == raw, orElse: () => PricePeriod.total);
+}
+
+/// One plot in a subdivided block ("Lot 3, 10 perches, Rs 3.5M").
+class Plot {
+  const Plot({required this.label, this.perches, this.price});
+
+  final String label;
+  final double? perches;
+  final double? price;
+
+  Map<String, dynamic> toMap() => {'label': label.trim(), 'perches': perches, 'price': price};
+
+  static List<Plot> listFrom(Object? raw) => raw is List
+      ? raw
+            .whereType<Map>()
+            .map(
+              (m) => Plot(
+                label: (m['label'] ?? '').toString().trim(),
+                perches: _toDouble(m['perches']),
+                price: _toDouble(m['price']),
+              ),
+            )
+            .where((p) => p.label.isNotEmpty)
+            .toList()
+      : const [];
+}
+
 /// A property listing. Field names stay compatible with listings created by
 /// the first version of the app (name, userId, location, imageUrls…).
 class Listing {
@@ -73,6 +127,11 @@ class Listing {
     this.verificationNote,
     this.featured = false,
     this.boostedUntil,
+    this.purpose = ListingPurpose.sale,
+    this.pricePeriod = PricePeriod.total,
+    this.plots = const [],
+    this.soldPlots = const [],
+    this.photoWarning = false,
     this.createdAt,
     this.updatedAt,
   });
@@ -104,12 +163,40 @@ class Listing {
 
   /// Set when the seller paid to feature the listing (cleared when it ends).
   final DateTime? boostedUntil;
+
+  final ListingPurpose purpose;
+  final PricePeriod pricePeriod;
+
+  /// Set for a subdivided block; [soldPlots] holds the labels already sold.
+  final List<Plot> plots;
+  final List<String> soldPlots;
+
+  /// Set by Cloud Functions when a photo is identical to one in another
+  /// seller's listing (a common sign of a fake listing).
+  final bool photoWarning;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
   bool get isVerified => verificationStatus == VerificationStatus.verified;
   bool get isLive => status == ListingStatus.approved;
   bool get hasLocation => lat != null && lng != null;
+  bool get isRental => purpose != ListingPurpose.sale;
+  bool get isSubdivided => plots.isNotEmpty;
+  List<Plot> get availablePlots => plots.where((p) => !soldPlots.contains(p.label)).toList();
+
+  /// Cheapest available plot, for "From Rs …" on a subdivided block.
+  double? get fromPrice {
+    final prices = availablePlots.map((p) => p.price).whereType<double>().where((p) => p > 0).toList()..sort();
+    return prices.isEmpty ? null : prices.first;
+  }
+
+  /// "Rs 85,000 / month", "From Rs 3,500,000" (plots) or "Rs 12,500,000".
+  String get priceLabel {
+    if (isSubdivided && fromPrice != null) return 'From ${Fmt.price(fromPrice, currency: currency)}';
+    final base = Fmt.price(price, currency: currency);
+    return price > 0 ? '$base${pricePeriod.suffix}' : base;
+  }
+
   bool get isBoosted => boostedUntil != null && boostedUntil!.isAfter(DateTime.now());
 
   /// Size in perches, or null for square-foot sizes and missing sizes.
@@ -159,6 +246,11 @@ class Listing {
       verificationNote: d['verificationNote'] as String?,
       featured: d['featured'] == true,
       boostedUntil: _toDate(d['boostedUntil']),
+      purpose: ListingPurpose.parse(d['purpose']),
+      pricePeriod: PricePeriod.parse(d['pricePeriod']),
+      plots: Plot.listFrom(d['plots']),
+      soldPlots: _stringList(d['soldPlots']),
+      photoWarning: d['photoWarning'] == true,
       createdAt: _toDate(d['createdAt']),
       updatedAt: _toDate(d['updatedAt']),
     );
@@ -183,6 +275,9 @@ class Listing {
     'ownerName': ownerName,
     'ownerPhotoUrl': ownerPhotoUrl,
     'contactPhone': contactPhone,
+    'purpose': purpose.key,
+    'pricePeriod': pricePeriod.key,
+    'plots': [for (final p in plots) p.toMap()],
   };
 
   Listing copyWith({
@@ -202,6 +297,9 @@ class Listing {
     String? ownerName,
     String? ownerPhotoUrl,
     String? contactPhone,
+    ListingPurpose? purpose,
+    PricePeriod? pricePeriod,
+    List<Plot>? plots,
   }) {
     return Listing(
       id: id,
@@ -229,6 +327,11 @@ class Listing {
       verificationNote: verificationNote,
       featured: featured,
       boostedUntil: boostedUntil,
+      purpose: purpose ?? this.purpose,
+      pricePeriod: pricePeriod ?? this.pricePeriod,
+      plots: plots ?? this.plots,
+      soldPlots: soldPlots,
+      photoWarning: photoWarning,
       createdAt: createdAt,
       updatedAt: updatedAt,
     );

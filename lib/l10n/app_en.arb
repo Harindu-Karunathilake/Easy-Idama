@@ -72,5 +72,28 @@
   "boost": "Boost",
   "@boost": {
     "description": "Pay to feature a listing"
-  }
+  },
+  "toolTransferCosts": "Stamp duty and transfer costs",
+  "wantedTitle": "Buyers are looking for",
+  "wantedPost": "Post what you want",
+  "wantedMine": "Your wanted requests",
+  "wantedRespond": "I have a match",
+  "makeOffer": "Make an offer",
+  "offerAccept": "Accept",
+  "offerDecline": "Decline",
+  "offerCounter": "Counter",
+  "purposeSale": "For sale",
+  "purposeRent": "For rent",
+  "purposeLease": "For lease",
+  "purposeAny": "Any",
+  "plotsTitle": "Plots in this block",
+  "marketTrends": "Market trends",
+  "deedCheck": "Get the documents checked",
+  "deedChecks": "Document checks",
+  "agencyTeam": "Agency team",
+  "boostCredits": "Boost credits",
+  "bulkUpload": "Upload listings from a spreadsheet",
+  "scamWarning": "Never pay an advance before you see the property and the deed. Easy Idama will never ask you to pay a seller.",
+  "phoneVerified": "Phone verified",
+  "mapLayers": "Map layers"
 }
