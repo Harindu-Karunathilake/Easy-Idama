@@ -21,3 +21,5 @@ which allows free use without attribution. Links to the originals:
 | apartment-colombo-1.jpg | https://unsplash.com/photos/tall-apartment-building-with-antennas-on-top-8H4r7fglzM4 |
 | apartment-colombo-2.jpg | https://unsplash.com/photos/cityscape-with-a-tall-building-under-a-clear-sky-JhFKCUGAUQk |
 | commercial-kandy.jpg | https://unsplash.com/photos/a-yellow-building-with-arches-and-arches-on-the-front-of-it-brnM7dUQD_U |
+| house-annex-nugegoda.jpg | https://unsplash.com/photos/house-with-tiled-roof-behind-concrete-fence-kFAlfvvWh6Q |
+| land-plots-kundasale.jpg | https://unsplash.com/photos/green-field-in-front-of-a-tree-covered-hill-U7Rh9R1uNac |
