@@ -145,7 +145,7 @@ const listings = [
     description: 'Two-floor commercial building on a busy corner, currently rented to two tenants.',
   },
   {
-    id: 'demo-annex-rent', owner: 'dilani', photos: ['house-negombo'], featured: false, verified: false, age: 2,
+    id: 'demo-annex-rent', owner: 'dilani', photos: ['house-annex-nugegoda'], featured: false, verified: false, age: 2,
     purpose: 'rent', pricePeriod: 'month',
     name: 'Furnished annex for rent, Nugegoda', category: 'House', price: 85000, negotiable: false,
     size: 6, unit: 'perches', district: 'Colombo', location: 'Nugegoda', geo: [6.8649, 79.8997],
@@ -153,7 +153,7 @@ const listings = [
     description: 'Two-room furnished annex with a separate entrance, 5 minutes from Nugegoda junction. Six months advance is not required; one month deposit.',
   },
   {
-    id: 'demo-plot-block', owner: 'kasun', photos: ['land-kandy-hills'], featured: false, verified: false, age: 4,
+    id: 'demo-plot-block', owner: 'kasun', photos: ['land-plots-kundasale'], featured: false, verified: false, age: 4,
     name: 'Plots from a 60-perch block, Kundasale', category: 'Land', price: 3000000, negotiable: true,
     size: 60, unit: 'perches', district: 'Kandy', location: 'Kundasale', geo: [7.2797, 80.6838],
     features: ['Clear deed', 'Motorable road', 'Electricity'],
