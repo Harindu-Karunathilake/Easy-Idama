@@ -54,5 +54,3 @@ android/key.properties
 firebase-debug.log*
 firestore-debug.log*
 functions/node_modules/
-config.bat
-node_modules
